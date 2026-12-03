@@ -190,6 +190,63 @@ describe('responses', () => {
 	});
 });
 
+describe('editing what is showing', () => {
+	it('keeps the prompt, its answers and its buzzes', () => {
+		const s = run(
+			initialManualState(),
+			[0, push({ kind: 'text-input', prompt: 'Name a famus horse', maxLength: 140 })],
+			[1, input(A, { kind: 'text', value: 'Phar Lap' }, 1)],
+		).state;
+		const { state } = run(s, [
+			2,
+			{
+				type: 'update',
+				widget: { kind: 'text-input', prompt: 'Name a famous horse', maxLength: 140 },
+				targets: 'all',
+			},
+		]);
+		expect(state.prompt?.id).toBe(1);
+		expect(state.prompt?.widget).toMatchObject({ prompt: 'Name a famous horse' });
+		expect(state.prompt?.responses[A]).toEqual({ kind: 'text', value: 'Phar Lap' });
+		// Late answers to the same prompt still count.
+		const later = run(state, [3, input(B, { kind: 'text', value: 'Black Beauty' }, 3)]).state;
+		expect(later.prompt?.responses[B]).toEqual({ kind: 'text', value: 'Black Beauty' });
+	});
+
+	it('drops answers the edit made invalid', () => {
+		const s = run(
+			initialManualState(),
+			[0, push({ kind: 'choice', prompt: '?', options: ['a', 'b', 'c'] })],
+			[1, input(A, { kind: 'choice', index: 0 }, 1)],
+			[2, input(B, { kind: 'choice', index: 2 }, 2)],
+		).state;
+		const { state } = run(s, [
+			3,
+			{
+				type: 'update',
+				widget: { kind: 'choice', prompt: '?', options: ['a', 'b'] },
+				targets: 'all',
+			},
+		]);
+		expect(state.prompt?.responses).toEqual({ [A]: { kind: 'choice', index: 0 } });
+	});
+
+	it('refuses a different widget kind, and can be undone', () => {
+		const s = run(initialManualState(), [0, push({ kind: 'text', body: 'tpyo' })]).state;
+		expect(run(s, [1, { type: 'update', widget: { kind: 'buzzer' }, targets: 'all' }]).state).toBe(
+			s,
+		);
+		const edited = run(s, [
+			1,
+			{ type: 'update', widget: { kind: 'text', body: 'typo' }, targets: 'all' },
+		]).state;
+		expect(run(edited, [2, { type: 'undo' }]).state.prompt?.widget).toEqual({
+			kind: 'text',
+			body: 'tpyo',
+		});
+	});
+});
+
 describe('scores and undo', () => {
 	it('awards points and undoes them one step at a time', () => {
 		const { state } = run(

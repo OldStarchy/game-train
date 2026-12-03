@@ -663,3 +663,19 @@ button.small {
 .banner {
 	z-index: 10;
 }
+
+.draft {
+	color: var(--muted);
+	font-style: italic;
+}
+
+.draft.typing {
+	color: var(--accent);
+}
+
+.confirm {
+	padding: 0.75rem;
+	border-radius: var(--radius);
+	border: 1px solid var(--danger);
+	background: var(--surface-2);
+}

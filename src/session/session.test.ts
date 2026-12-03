@@ -145,6 +145,22 @@ describe('host and device sessions', () => {
 		expect(alice.getSnapshot().scores.get(ALICE)).toBe(5);
 	});
 
+	it('passes typing status to the host', async () => {
+		const { host, device } = setup();
+		host.start();
+		host.setMembers([member(ALICE, 'Alice')]);
+		const seen: unknown[] = [];
+		host.onTyping((t) =>
+			seen.push({ from: t.from, promptId: t.promptId, active: t.active, unsent: t.unsent }),
+		);
+		const alice = device(ALICE);
+		alice.start();
+		await advance(100);
+		alice.sendTyping(2, { active: true, unsent: true });
+		await advance(10);
+		expect(seen).toEqual([{ from: ALICE, promptId: 2, active: true, unsent: true }]);
+	});
+
 	it('ignores messages from devices that are not members', async () => {
 		const { host, device } = setup();
 		host.start();

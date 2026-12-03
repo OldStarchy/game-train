@@ -133,3 +133,48 @@ Then('{string} is told they have been removed', async ({ game }, name: string) =
 Then("{string} is no longer in the host's player list", async ({ game }, name: string) => {
 	await expect(game.host.locator('.members li', { hasText: name })).toHaveCount(0);
 });
+
+// --- Drafts and editing ------------------------------------------------------------
+
+When('{string} types {string} without sending it', async ({ game }, name: string, text: string) => {
+	await game.player(name).locator('#answer').fill(text);
+});
+
+Then('the host sees that {string} is writing an answer', async ({ game }, name: string) => {
+	// "typing…" while keys are being pressed, "unsent text" once they pause.
+	await expect(game.host.locator('.results li', { hasText: name })).toContainText(
+		/typing…|unsent text/,
+	);
+});
+
+When('the host tries to show a buzzer', async ({ game }) => {
+	await game.host.getByRole('tab', { name: 'Buzzer' }).click();
+	await game.host.getByRole('button', { name: 'Show buzzer' }).click();
+});
+
+Then('the host is warned that {string} has unsent text', async ({ game }, name: string) => {
+	await expect(game.host.locator('.confirm')).toContainText(name);
+	await expect(game.host.locator('.confirm')).toContainText('not sent');
+});
+
+When('the host shows it anyway', async ({ game }) => {
+	await game.host.getByRole('button', { name: /anyway/ }).click();
+});
+
+When('the host edits the question to {string}', async ({ game }, question: string) => {
+	await game.host.getByRole('button', { name: 'Edit' }).click();
+	await game.host.getByLabel('Question').fill(question);
+	await game.host.getByRole('button', { name: 'Update (keep answers)' }).click();
+});
+
+Then('{string} sees the question {string}', async ({ game }, name: string, question: string) => {
+	await expect(game.player(name).locator('.widget-prompt')).toHaveText(question);
+});
+
+Then('{string} still has {string} typed', async ({ game }, name: string, text: string) => {
+	await expect(game.player(name).locator('#answer')).toHaveValue(text);
+});
+
+Then('{string} still has {string} sent', async ({ game }, name: string, text: string) => {
+	await expect(game.player(name).getByText(`Sent: “${text}”`)).toBeVisible();
+});

@@ -16,6 +16,12 @@ import {
 export type ManualAction =
 	// Host actions
 	| { type: 'push'; widget: WidgetSpec; targets: 'all' | readonly UserId[] }
+	/**
+	 * Change what's showing (e.g. fix a typo) without starting a new prompt:
+	 * answers, drafts on players' devices and buzzes are kept. Must be the same
+	 * widget kind.
+	 */
+	| { type: 'update'; widget: WidgetSpec; targets: 'all' | readonly UserId[] }
 	| { type: 'clear' }
 	| { type: 'lock' }
 	/** Clear buzzes and re-open; the current winner (if any) is kept out. */
@@ -53,6 +59,22 @@ export function reduceManual(
 					}),
 					nextPromptId: state.nextPromptId + 1,
 					prompt,
+				},
+			};
+		}
+
+		case 'update': {
+			const prompt = state.prompt;
+			if (!prompt || prompt.widget.kind !== action.widget.kind) return { state };
+			return {
+				state: {
+					...withUndo(state, { label: `edit ${action.widget.kind}`, restore: 'prompt', prompt }),
+					prompt: {
+						...prompt,
+						widget: action.widget,
+						targets: action.targets,
+						responses: compatibleResponses(action.widget, prompt.responses),
+					},
 				},
 			};
 		}
@@ -141,6 +163,22 @@ export function reduceManual(
 		default:
 			return assertNever(action);
 	}
+}
+
+/** Keep the answers that are still valid for an edited widget. */
+function compatibleResponses(
+	widget: WidgetSpec,
+	responses: Prompt['responses'],
+): Prompt['responses'] {
+	const kept: Record<UserId, Prompt['responses'][string]> = {};
+	for (const [userId, r] of Object.entries(responses)) {
+		if (widget.kind === 'text-input' && r.kind === 'text') {
+			kept[userId] = { kind: 'text', value: r.value.slice(0, widget.maxLength) };
+		} else if (widget.kind === 'choice' && r.kind === 'choice') {
+			if (r.index < widget.options.length) kept[userId] = r;
+		}
+	}
+	return kept;
 }
 
 function withUndo(state: ManualState, entry: UndoEntry): ManualState {

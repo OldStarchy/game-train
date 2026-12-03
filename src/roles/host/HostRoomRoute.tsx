@@ -252,7 +252,12 @@ function RoomControl({
 			)}
 
 			{!ended && approved.length > 0 && (
-				<ManualPanel state={game.state} dispatch={game.dispatch} players={players} />
+				<ManualPanel
+					state={game.state}
+					dispatch={game.dispatch}
+					players={players}
+					drafts={game.drafts}
+				/>
 			)}
 
 			<section className="stack">

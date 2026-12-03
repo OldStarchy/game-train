@@ -1,4 +1,4 @@
-import { useState, type SubmitEvent } from 'react';
+import { useEffect, useRef, useState, type SubmitEvent } from 'react';
 import { assertNever } from '../lib/assertNever';
 import type { View } from '../protocol/messages';
 import type { WidgetInput } from '../protocol/widgetSchemas';
@@ -8,11 +8,25 @@ type WidgetScreen = Extract<View, { screen: 'widget' }>;
 /** What a widget can send back. Buzz timestamps are added by the session. */
 export type WidgetEmit = (input: Exclude<WidgetInput, { kind: 'buzz' }> | { kind: 'buzz' }) => void;
 
+/** Draft status of a text answer, reported so the host can see who's still writing. */
+export interface TypingStatus {
+	active: boolean;
+	unsent: boolean;
+}
+
 /**
  * Renders one widget view on a player's device. Holds no game logic: it shows
  * the state the host sent and reports the player's input.
  */
-export function WidgetView({ view, emit }: { view: WidgetScreen; emit: WidgetEmit }) {
+export function WidgetView({
+	view,
+	emit,
+	reportTyping,
+}: {
+	view: WidgetScreen;
+	emit: WidgetEmit;
+	reportTyping?: (status: TypingStatus) => void;
+}) {
 	const { widget, state } = view;
 	switch (widget.kind) {
 		case 'text':
@@ -55,6 +69,7 @@ export function WidgetView({ view, emit }: { view: WidgetScreen; emit: WidgetEmi
 					onSubmit={(value) => {
 						emit({ kind: 'text', value });
 					}}
+					onTyping={reportTyping}
 				/>
 			);
 		case 'choice': {
@@ -137,19 +152,24 @@ function TextAnswer({
 	submitted,
 	locked,
 	onSubmit,
+	onTyping,
 }: {
 	prompt: string;
 	maxLength: number;
 	submitted: string | null;
 	locked: boolean;
 	onSubmit: (value: string) => void;
+	onTyping: ((status: TypingStatus) => void) | undefined;
 }) {
 	const [value, setValue] = useState(submitted ?? '');
 	const trimmed = value.trim();
+	const typing = useTypingReporter(onTyping);
 
 	function submit(e: SubmitEvent) {
 		e.preventDefault();
-		if (trimmed && !locked) onSubmit(trimmed);
+		if (!trimmed || locked) return;
+		onSubmit(trimmed);
+		typing.update(trimmed, trimmed, false);
 	}
 
 	return (
@@ -165,6 +185,7 @@ function TextAnswer({
 				disabled={locked}
 				onChange={(e) => {
 					setValue(e.target.value);
+					typing.update(e.target.value.trim(), submitted, true);
 				}}
 			/>
 			<button type="submit" disabled={locked || !trimmed || trimmed === submitted}>
@@ -174,4 +195,57 @@ function TextAnswer({
 			{locked && <p className="muted">Answers are locked.</p>}
 		</form>
 	);
+}
+
+/** Stop counting as "typing" after this long without a key press. */
+const IDLE_MS = 3000;
+/** While typing, repeat the status this often so the host doesn't time it out. */
+const REPEAT_MS = 2500;
+
+/**
+ * Reports draft status when it changes, repeats it while typing, and marks
+ * typing as stopped once the player goes idle.
+ */
+function useTypingReporter(onTyping: ((status: TypingStatus) => void) | undefined) {
+	const last = useRef<TypingStatus & { at: number }>({ active: false, unsent: false, at: 0 });
+	const idle = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+	// Keep the latest callback without recreating the reporter.
+	const onTypingRef = useRef(onTyping);
+	useEffect(() => {
+		onTypingRef.current = onTyping;
+	});
+
+	useEffect(
+		() => () => {
+			clearTimeout(idle.current);
+		},
+		[],
+	);
+
+	const [reporter] = useState(() => {
+		const report = (active: boolean, unsent: boolean) => {
+			const prev = last.current;
+			const now = Date.now();
+			const repeat = active && now - prev.at >= REPEAT_MS;
+			if (prev.active === active && prev.unsent === unsent && !repeat) return;
+			last.current = { active, unsent, at: now };
+			onTypingRef.current?.({ active, unsent });
+		};
+		return {
+			/** `draft` and `submitted` are trimmed; `keyPressed` is false when sending. */
+			update(draft: string, submitted: string | null, keyPressed: boolean) {
+				const unsent = draft !== '' && draft !== submitted;
+				clearTimeout(idle.current);
+				report(keyPressed, unsent);
+				if (keyPressed) {
+					idle.current = setTimeout(() => {
+						report(false, unsent);
+					}, IDLE_MS);
+				}
+			},
+		};
+	});
+
+	return reporter;
 }

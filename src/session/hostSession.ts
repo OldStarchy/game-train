@@ -30,6 +30,15 @@ export interface ReceivedInput {
 	receivedAt: number;
 }
 
+/** A member's draft status for a text answer. */
+export interface ReceivedTyping {
+	from: UserId;
+	promptId: number;
+	active: boolean;
+	unsent: boolean;
+	receivedAt: number;
+}
+
 export interface HostSessionOptions {
 	/** Monotonic clock in ms. */
 	now: () => number;
@@ -51,6 +60,7 @@ export class HostSession {
 	private readonly tracker: ConnectionTracker<UserId>;
 	private readonly changes = new Listeners<[]>();
 	private readonly inputs = new Listeners<[ReceivedInput]>();
+	private readonly typing = new Listeners<[ReceivedTyping]>();
 	private scores: { userId: UserId; score: number }[] | undefined;
 	private readonly cleanup: Unsubscribe[] = [];
 	private check: ReturnType<typeof setInterval> | undefined;
@@ -88,6 +98,11 @@ export class HostSession {
 	/** Widget responses from members. */
 	onInput(handler: (input: ReceivedInput) => void): Unsubscribe {
 		return this.inputs.add(handler);
+	}
+
+	/** Draft status of members' text answers. */
+	onTyping(handler: (typing: ReceivedTyping) => void): Unsubscribe {
+		return this.typing.add(handler);
 	}
 
 	/** Publish the scoreboard to everyone. Re-sent to devices that reconnect. */
@@ -161,6 +176,16 @@ export class HostSession {
 				break;
 			case 'bye':
 				this.tracker.forget(from);
+				break;
+			case 'typing':
+				this.tracker.seen(from, now);
+				this.typing.emit({
+					from,
+					promptId: message.promptId,
+					active: message.active,
+					unsent: message.unsent,
+					receivedAt: now,
+				});
 				break;
 			case 'input':
 				this.tracker.seen(from, now);

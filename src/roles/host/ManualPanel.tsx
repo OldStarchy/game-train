@@ -1,4 +1,5 @@
 import { useState, type SubmitEvent } from 'react';
+import type { DraftStatus } from './useManualGame';
 import type { ManualAction, ManualState, Prompt } from '../../engine/segments/manual';
 import { assertNever } from '../../lib/assertNever';
 import { COLORS, type Color, type WidgetKind, type WidgetSpec } from '../../protocol/widgetSchemas';
@@ -22,12 +23,18 @@ export function ManualPanel({
 	state,
 	dispatch,
 	players,
+	drafts,
 }: {
 	state: ManualState;
 	dispatch: (action: ManualAction) => void;
 	players: readonly PanelPlayer[];
+	drafts: ReadonlyMap<string, DraftStatus>;
 }) {
 	const lastUndo = state.undo.at(-1);
+	// Editing loads what's showing into the composer. Each edit gets a fresh
+	// composer (keyed by `token`) so its fields start from the current widget.
+	const [editing, setEditing] = useState<{ token: number; promptId: number } | null>(null);
+	const editingPrompt = editing && state.prompt?.id === editing.promptId ? state.prompt : null;
 	return (
 		<section className="stack-lg panel">
 			<div className="row">
@@ -43,8 +50,28 @@ export function ManualPanel({
 					{lastUndo ? `Undo ${lastUndo.label}` : 'Undo'}
 				</button>
 			</div>
-			{state.prompt && <NowShowing prompt={state.prompt} players={players} dispatch={dispatch} />}
-			<Composer players={players} dispatch={dispatch} />
+			{state.prompt && (
+				<NowShowing
+					prompt={state.prompt}
+					players={players}
+					drafts={drafts}
+					dispatch={dispatch}
+					onEdit={(promptId) => {
+						setEditing({ token: Date.now(), promptId });
+					}}
+				/>
+			)}
+			<Composer
+				key={editing?.token ?? 'new'}
+				players={players}
+				current={state.prompt}
+				editing={editingPrompt}
+				drafts={drafts}
+				dispatch={dispatch}
+				onStopEditing={() => {
+					setEditing(null);
+				}}
+			/>
 		</section>
 	);
 }
@@ -56,11 +83,15 @@ export function ManualPanel({
 function NowShowing({
 	prompt,
 	players,
+	drafts,
 	dispatch,
+	onEdit,
 }: {
 	prompt: Prompt;
 	players: readonly PanelPlayer[];
+	drafts: ReadonlyMap<string, DraftStatus>;
 	dispatch: (action: ManualAction) => void;
+	onEdit: (promptId: number) => void;
 }) {
 	const nameOf = (id: string) => players.find((p) => p.userId === id)?.name ?? 'Someone';
 	const targeted =
@@ -96,11 +127,13 @@ function NowShowing({
 				<ul className="results">
 					{targeted.map((p) => {
 						const r = prompt.responses[p.userId];
+						const draft = drafts.get(p.userId);
 						return (
 							<li key={p.userId}>
 								<span className="name">{p.name}</span>
 								<span className={r ? 'answer' : 'muted'}>
 									{r?.kind === 'text' ? r.value : 'No answer yet'}
+									<DraftBadge draft={draft} answered={r !== undefined} locked={prompt.locked} />
 								</span>
 								<button
 									type="button"
@@ -164,6 +197,15 @@ function NowShowing({
 					type="button"
 					className="secondary"
 					onClick={() => {
+						onEdit(prompt.id);
+					}}
+				>
+					Edit
+				</button>
+				<button
+					type="button"
+					className="secondary"
+					onClick={() => {
 						dispatch({ type: 'clear' });
 					}}
 				>
@@ -172,6 +214,24 @@ function NowShowing({
 			</div>
 		</div>
 	);
+}
+
+/** "typing…" / "unsent text" next to a player's answer. */
+function DraftBadge({
+	draft,
+	answered,
+	locked,
+}: {
+	draft: DraftStatus | undefined;
+	answered: boolean;
+	locked: boolean;
+}) {
+	if (!draft || locked) return null;
+	if (draft.active)
+		return <span className="draft typing"> {answered ? 'editing…' : 'typing…'}</span>;
+	if (draft.unsent)
+		return <span className="draft"> {answered ? 'unsent changes' : 'unsent text'}</span>;
+	return null;
 }
 
 function BuzzResults({
@@ -259,55 +319,164 @@ function describe(widget: WidgetSpec): string {
 // Composer
 // ---------------------------------------------------------------------------
 
-function Composer({
-	players,
-	dispatch,
-}: {
-	players: readonly PanelPlayer[];
-	dispatch: (action: ManualAction) => void;
-}) {
-	const [kind, setKind] = useState<WidgetKind>('buzzer');
-	const [prompt, setPrompt] = useState('');
-	const [body, setBody] = useState('');
-	const [options, setOptions] = useState('');
-	const [color, setColor] = useState<Color>('blue');
-	const [pattern, setPattern] = useState<'solid' | 'pulse' | 'strobe'>('solid');
-	const [everyone, setEveryone] = useState(true);
-	const [chosen, setChosen] = useState<readonly string[]>([]);
+/** Players who would lose text they've typed but not sent if the prompt were replaced. */
+function playersWithUnsentText(
+	prompt: Prompt | null,
+	drafts: ReadonlyMap<string, DraftStatus>,
+	players: readonly PanelPlayer[],
+): PanelPlayer[] {
+	if (prompt?.widget.kind !== 'text-input' || prompt.locked) return [];
+	return players.filter((p) => {
+		const targeted = prompt.targets === 'all' || prompt.targets.includes(p.userId);
+		return targeted && drafts.get(p.userId)?.unsent === true;
+	});
+}
 
-	const optionList = options
+interface ComposerFields {
+	kind: WidgetKind;
+	prompt: string;
+	body: string;
+	options: string;
+	color: Color;
+	pattern: 'solid' | 'pulse' | 'strobe';
+	maxLength: number;
+	everyone: boolean;
+	chosen: readonly string[];
+}
+
+const BLANK: ComposerFields = {
+	kind: 'buzzer',
+	prompt: '',
+	body: '',
+	options: '',
+	color: 'blue',
+	pattern: 'solid',
+	maxLength: 140,
+	everyone: true,
+	chosen: [],
+};
+
+/** Composer fields that recreate what a prompt is showing. */
+function fieldsFrom(prompt: Prompt): ComposerFields {
+	const w = prompt.widget;
+	const targets = {
+		everyone: prompt.targets === 'all',
+		chosen: prompt.targets === 'all' ? [] : prompt.targets,
+	};
+	switch (w.kind) {
+		case 'buzzer':
+			return { ...BLANK, ...targets, kind: w.kind, prompt: w.label ?? '' };
+		case 'text-input':
+			return { ...BLANK, ...targets, kind: w.kind, prompt: w.prompt, maxLength: w.maxLength };
+		case 'choice':
+			return {
+				...BLANK,
+				...targets,
+				kind: w.kind,
+				prompt: w.prompt,
+				options: w.options.join('\n'),
+			};
+		case 'text':
+			return { ...BLANK, ...targets, kind: w.kind, prompt: w.title ?? '', body: w.body };
+		case 'flash':
+			return {
+				...BLANK,
+				...targets,
+				kind: w.kind,
+				prompt: w.label ?? '',
+				color: w.color,
+				pattern: w.pattern,
+			};
+		default:
+			return assertNever(w);
+	}
+}
+
+function buildWidget(f: ComposerFields): WidgetSpec | null {
+	const label = f.prompt.trim() || undefined;
+	const optionList = f.options
 		.split('\n')
 		.map((o) => o.trim())
 		.filter(Boolean)
 		.slice(0, 8);
+	switch (f.kind) {
+		case 'buzzer':
+			return { kind: f.kind, ...(label && { label }) };
+		case 'text-input':
+			return label ? { kind: f.kind, prompt: label, maxLength: f.maxLength } : null;
+		case 'choice':
+			return label && optionList.length >= 2
+				? { kind: f.kind, prompt: label, options: optionList }
+				: null;
+		case 'text':
+			return f.body.trim()
+				? { kind: f.kind, body: f.body.trim(), ...(label && { title: label }) }
+				: null;
+		case 'flash':
+			return { kind: f.kind, color: f.color, pattern: f.pattern, ...(label && { label }) };
+		default:
+			return assertNever(f.kind);
+	}
+}
 
-	const widget = ((): WidgetSpec | null => {
-		const label = prompt.trim() || undefined;
-		switch (kind) {
-			case 'buzzer':
-				return { kind, ...(label && { label }) };
-			case 'text-input':
-				return label ? { kind, prompt: label, maxLength: 140 } : null;
-			case 'choice':
-				return label && optionList.length >= 2
-					? { kind, prompt: label, options: optionList }
-					: null;
-			case 'text':
-				return body.trim() ? { kind, body: body.trim(), ...(label && { title: label }) } : null;
-			case 'flash':
-				return { kind, color, pattern, ...(label && { label }) };
-			default:
-				return assertNever(kind);
-		}
-	})();
+function Composer({
+	players,
+	current,
+	editing,
+	drafts,
+	dispatch,
+	onStopEditing,
+}: {
+	players: readonly PanelPlayer[];
+	/** What's showing now, if anything. */
+	current: Prompt | null;
+	/** Set when the host chose to edit what's showing. */
+	editing: Prompt | null;
+	drafts: ReadonlyMap<string, DraftStatus>;
+	dispatch: (action: ManualAction) => void;
+	onStopEditing: () => void;
+}) {
+	const [fields, setFields] = useState<ComposerFields>(() =>
+		editing ? fieldsFrom(editing) : BLANK,
+	);
+	// Set when showing something new would discard players' unsent text.
+	const [confirming, setConfirming] = useState<readonly PanelPlayer[] | null>(null);
+	const set = (patch: Partial<ComposerFields>) => {
+		setFields((f) => ({ ...f, ...patch }));
+		setConfirming(null);
+	};
 
+	const { kind, everyone, chosen } = fields;
+	const widget = buildWidget(fields);
 	const targets = everyone ? ('all' as const) : chosen;
 	const canSend = widget !== null && (everyone || chosen.length > 0);
+	// Updating keeps answers and drafts, so it's only offered for the same kind of widget.
+	const canUpdate = canSend && current?.widget.kind === kind;
+	const label = KIND_LABELS[kind].toLowerCase();
 
-	function send(e: SubmitEvent) {
-		e.preventDefault();
+	function update() {
+		if (!widget || !canUpdate) return;
+		dispatch({ type: 'update', widget, targets });
+		setConfirming(null);
+		onStopEditing();
+	}
+
+	function showNew(confirmed: boolean) {
 		if (!widget || !canSend) return;
+		const atRisk = playersWithUnsentText(current, drafts, players);
+		if (atRisk.length > 0 && !confirmed) {
+			setConfirming(atRisk);
+			return;
+		}
 		dispatch({ type: 'push', widget, targets });
+		setConfirming(null);
+		onStopEditing();
+	}
+
+	function submit(e: SubmitEvent) {
+		e.preventDefault();
+		if (editing) update();
+		else showNew(false);
 	}
 
 	const promptLabel: Record<WidgetKind, string> = {
@@ -319,7 +488,18 @@ function Composer({
 	};
 
 	return (
-		<form className="card stack" onSubmit={send}>
+		<form className="card stack" onSubmit={submit}>
+			{editing && (
+				<div className="row">
+					<p>
+						<strong>Editing what's showing</strong>
+					</p>
+					<button type="button" className="link" onClick={onStopEditing}>
+						Cancel
+					</button>
+				</div>
+			)}
+
 			<div className="tabs" role="tablist">
 				{(Object.keys(KIND_LABELS) as WidgetKind[]).map((k) => (
 					<button
@@ -329,7 +509,7 @@ function Composer({
 						aria-selected={kind === k}
 						className="tab"
 						onClick={() => {
-							setKind(k);
+							set({ kind: k });
 						}}
 					>
 						{KIND_LABELS[k]}
@@ -340,10 +520,10 @@ function Composer({
 			<label htmlFor="composer-prompt">{promptLabel[kind]}</label>
 			<input
 				id="composer-prompt"
-				value={prompt}
+				value={fields.prompt}
 				maxLength={kind === 'text-input' || kind === 'choice' ? 300 : 80}
 				onChange={(e) => {
-					setPrompt(e.target.value);
+					set({ prompt: e.target.value });
 				}}
 			/>
 
@@ -354,9 +534,9 @@ function Composer({
 						id="composer-body"
 						rows={3}
 						maxLength={500}
-						value={body}
+						value={fields.body}
 						onChange={(e) => {
-							setBody(e.target.value);
+							set({ body: e.target.value });
 						}}
 					/>
 				</>
@@ -368,9 +548,9 @@ function Composer({
 					<textarea
 						id="composer-options"
 						rows={4}
-						value={options}
+						value={fields.options}
 						onChange={(e) => {
-							setOptions(e.target.value);
+							set({ options: e.target.value });
 						}}
 					/>
 				</>
@@ -384,11 +564,11 @@ function Composer({
 								key={c}
 								type="button"
 								role="radio"
-								aria-checked={color === c}
+								aria-checked={fields.color === c}
 								aria-label={c}
 								className={`swatch flash-${c}`}
 								onClick={() => {
-									setColor(c);
+									set({ color: c });
 								}}
 							/>
 						))}
@@ -399,10 +579,10 @@ function Composer({
 								key={p}
 								type="button"
 								role="radio"
-								aria-checked={pattern === p}
+								aria-checked={fields.pattern === p}
 								className="tab"
 								onClick={() => {
-									setPattern(p);
+									set({ pattern: p });
 								}}
 							>
 								{p}
@@ -419,7 +599,7 @@ function Composer({
 						type="checkbox"
 						checked={everyone}
 						onChange={(e) => {
-							setEveryone(e.target.checked);
+							set({ everyone: e.target.checked });
 						}}
 					/>
 					Everyone
@@ -433,11 +613,11 @@ function Composer({
 								className="chip"
 								aria-pressed={chosen.includes(p.userId)}
 								onClick={() => {
-									setChosen(
-										chosen.includes(p.userId)
+									set({
+										chosen: chosen.includes(p.userId)
 											? chosen.filter((id) => id !== p.userId)
 											: [...chosen, p.userId],
-									);
+									});
 								}}
 							>
 								{p.avatar ? `${p.avatar} ` : ''}
@@ -448,9 +628,59 @@ function Composer({
 				)}
 			</fieldset>
 
-			<button type="submit" disabled={!canSend}>
-				Show {KIND_LABELS[kind].toLowerCase()}
-			</button>
+			{confirming ? (
+				<div className="confirm stack" role="alert">
+					<p>
+						{confirming.map((p) => p.name).join(', ')} {confirming.length === 1 ? 'has' : 'have'}{' '}
+						typed an answer but not sent it. Showing something new will discard it.
+					</p>
+					<div className="actions">
+						{canUpdate && (
+							<button type="button" onClick={update}>
+								Update instead (keep answers)
+							</button>
+						)}
+						<button
+							type="button"
+							className="danger"
+							onClick={() => {
+								showNew(true);
+							}}
+						>
+							Show new {label} anyway
+						</button>
+						<button
+							type="button"
+							className="secondary"
+							onClick={() => {
+								setConfirming(null);
+							}}
+						>
+							Cancel
+						</button>
+					</div>
+				</div>
+			) : editing ? (
+				<div className="actions">
+					<button type="submit" disabled={!canUpdate}>
+						Update (keep answers)
+					</button>
+					<button
+						type="button"
+						className="secondary"
+						disabled={!canSend}
+						onClick={() => {
+							showNew(false);
+						}}
+					>
+						Show as new
+					</button>
+				</div>
+			) : (
+				<button type="submit" disabled={!canSend}>
+					Show {label}
+				</button>
+			)}
 		</form>
 	);
 }

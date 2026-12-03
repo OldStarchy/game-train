@@ -13,7 +13,7 @@ import {
  * Limits on strings and arrays bound the work a malicious peer can cause.
  */
 
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 
 const timestamp = z.number().nonnegative();
 const shortText = (max: number) => z.string().max(max);
@@ -45,11 +45,25 @@ export const InputSchema = z.object({
 	input: WidgetInputSchema,
 });
 
+/**
+ * Draft status for a text answer, so the host can see who's still writing.
+ * Sent when it changes, and repeated while typing. Never carries the text.
+ */
+export const TypingSchema = z.object({
+	type: z.literal('typing'),
+	promptId: PromptIdSchema,
+	/** A key was pressed in the last few seconds. */
+	active: z.boolean(),
+	/** There's text in the box that hasn't been sent (or differs from what was sent). */
+	unsent: z.boolean(),
+});
+
 export const DeviceMessageSchema = z.discriminatedUnion('type', [
 	HelloSchema,
 	PingSchema,
 	ByeSchema,
 	InputSchema,
+	TypingSchema,
 ]);
 export type DeviceMessage = z.infer<typeof DeviceMessageSchema>;
 

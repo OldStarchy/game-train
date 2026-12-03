@@ -33,3 +33,22 @@ Feature: Game night
     When the host kicks "Bob"
     Then "Bob" is told they have been removed
     And "Bob" is no longer in the host's player list
+
+  Scenario: The host sees who is still writing, and is warned before their text is lost
+    When the host asks "Name a famous horse"
+    And "Alice" types "Phar" without sending it
+    Then the host sees that "Alice" is writing an answer
+    When the host tries to show a buzzer
+    Then the host is warned that "Alice" has unsent text
+    When the host shows it anyway
+    Then "Alice"'s buzzer says "BUZZ"
+
+  Scenario: Fixing a typo keeps what players have typed and sent
+    When the host asks "Name a famus horse"
+    And "Bob" answers "Black Beauty"
+    And "Alice" types "Phar" without sending it
+    And the host edits the question to "Name a famous horse"
+    Then "Alice" sees the question "Name a famous horse"
+    And "Alice" still has "Phar" typed
+    And "Bob" still has "Black Beauty" sent
+    And the host sees the answer "Black Beauty"

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
 	initialManualState,
 	manualViewFor,
@@ -7,10 +7,20 @@ import {
 	type ManualState,
 } from '../../engine/segments/manual';
 import { monotonicNow } from '../../lib/clock';
-import type { HostSession, HostSnapshot } from '../../session/hostSession';
+import type { HostSession, HostSnapshot, ReceivedTyping } from '../../session/hostSession';
 import type { SessionStore } from '../../session/sessionStore';
 
 const STORAGE_VERSION = 1;
+
+/** A device that says it's typing but then goes quiet this long is shown as not typing. */
+const TYPING_TIMEOUT_MS = 8000;
+
+export interface DraftStatus {
+	/** Typing right now. */
+	active: boolean;
+	/** Has text that would be lost if the prompt were replaced. */
+	unsent: boolean;
+}
 const storageKey = (roomId: string) => `game-train:manual:${roomId}`;
 
 /**
@@ -120,5 +130,42 @@ export function useManualGame(
 		session.setScores(scores);
 	}, [store, state.scores, memberIds]);
 
-	return { state, dispatch };
+	// Draft status of text answers, for the typing indicator. Presence, not game
+	// state: it isn't saved or undoable.
+	const [typing, setTyping] = useState<ReadonlyMap<string, ReceivedTyping>>(() => new Map());
+	useEffect(() => {
+		const session = store.current;
+		if (!session) return;
+		return session.onTyping((t) => {
+			setTyping((m) => new Map(m).set(t.from, t));
+		});
+	}, [store]);
+
+	// Re-evaluate periodically so stale "typing" flags expire.
+	const [now, setNow] = useState(0);
+	useEffect(() => {
+		const tick = () => {
+			setNow(monotonicNow());
+		};
+		tick();
+		const interval = setInterval(tick, 2000);
+		return () => {
+			clearInterval(interval);
+		};
+	}, []);
+
+	const promptId = state.prompt?.id;
+	const drafts = useMemo(() => {
+		const out = new Map<string, DraftStatus>();
+		for (const [id, t] of typing) {
+			if (t.promptId !== promptId) continue;
+			out.set(id, {
+				active: t.active && now - t.receivedAt < TYPING_TIMEOUT_MS,
+				unsent: t.unsent,
+			});
+		}
+		return out;
+	}, [typing, promptId, now]);
+
+	return { state, dispatch, drafts };
 }

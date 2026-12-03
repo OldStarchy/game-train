@@ -64,6 +64,9 @@ export function PlayerLobby({
 					emit={(input) => {
 						store.current?.sendInput(view.promptId, input);
 					}}
+					reportTyping={(status) => {
+						store.current?.sendTyping(view.promptId, status);
+					}}
 				/>
 			</main>
 		);

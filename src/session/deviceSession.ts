@@ -101,6 +101,11 @@ export class DeviceSession {
 		void this.link.send({ type: 'input', promptId, input: full }).catch(() => undefined);
 	}
 
+	/** Report draft status for a text answer (see TypingSchema). */
+	sendTyping(promptId: number, status: { active: boolean; unsent: boolean }): void {
+		void this.link.send({ type: 'typing', promptId, ...status }).catch(() => undefined);
+	}
+
 	async stop(): Promise<void> {
 		if (this.stopped) return;
 		this.stopped = true;
