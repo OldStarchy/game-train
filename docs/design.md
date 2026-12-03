@@ -424,3 +424,5 @@ Dependency rules (enforced by lint):
 | 2026-11-26 | Host game state is saved in the host browser's local storage until the host lease (Supabase snapshot) exists.                                      |
 | 2026-11-26 | Colour-flash strobe is capped at 2.5 flashes/s (under WCAG 2.3.1's 3/s) and respects reduced motion.                                               |
 | 2026-11-26 | End-to-end tests are Gherkin scenarios run with playwright-bdd against a local Supabase stack in CI.                                               |
+| 2026-12-03 | Players report text-answer draft status (typing / unsent), never the text; host-side presence, not saved or undoable.                              |
+| 2026-12-03 | Manual mode `update` edits what's showing without a new prompt, keeping answers, drafts and buzzes.                                                |
