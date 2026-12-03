@@ -97,7 +97,15 @@ export class DeviceSession {
 	 * clock as calibrated, so presses are judged fairly across network delays.
 	 */
 	sendInput(promptId: number, input: WidgetInput | { kind: 'buzz' }): void {
-		const full: WidgetInput = input.kind === 'buzz' ? { kind: 'buzz', at: this.hostNow() } : input;
+		const clock = this.snapshot.clock;
+		const full: WidgetInput =
+			input.kind === 'buzz'
+				? {
+						kind: 'buzz',
+						at: this.hostNow(),
+						...(clock && { error: clock.rtt / 2 }),
+					}
+				: input;
 		void this.link.send({ type: 'input', promptId, input: full }).catch(() => undefined);
 	}
 

@@ -27,6 +27,11 @@ export interface BuzzPress {
 	receivedAt: number;
 	/** Arrived after judging began; recorded but can't win. */
 	late: boolean;
+	/**
+	 * How far `at` could be off (the device's clock-sync error bound), ms. Absent
+	 * when judging by arrival order, or for presses saved before it existed.
+	 */
+	error?: number;
 }
 
 export interface BuzzState {

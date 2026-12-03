@@ -68,7 +68,12 @@ export const PromptIdSchema = z.number().int().nonnegative();
 /** What a device sends back. */
 export const WidgetInputSchema = z.discriminatedUnion('kind', [
 	/** `at`: the device's best estimate of host time when pressed (calibrated clock). */
-	z.object({ kind: z.literal('buzz'), at: z.number().nonnegative() }),
+	z.object({
+		kind: z.literal('buzz'),
+		at: z.number().nonnegative(),
+		/** How far off `at` could be: half the device's best clock-sync round trip, ms. */
+		error: z.number().nonnegative().max(60_000).optional(),
+	}),
 	z.object({ kind: z.literal('text'), value: text(280) }),
 	z.object({ kind: z.literal('choice'), index: z.number().int().min(0).max(7) }),
 ]);

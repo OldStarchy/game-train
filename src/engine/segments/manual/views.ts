@@ -2,7 +2,7 @@ import { assertNever } from '../../../lib/assertNever';
 import type { View } from '../../../protocol/messages';
 import type { UserId } from '../../../protocol/topics';
 import type { WidgetState } from '../../../protocol/widgetSchemas';
-import { isTargeted, type ManualState, type Prompt } from './state';
+import { isTargeted, type BuzzState, type ManualState, type Prompt } from './state';
 
 const WAITING: View = { screen: 'lobby', message: 'Waiting for the host…' };
 
@@ -56,4 +56,60 @@ function widgetStateFor(prompt: Prompt, userId: UserId): WidgetState {
 		default:
 			return assertNever(widget);
 	}
+}
+
+/** One press as the host should see it. */
+export interface BuzzRank {
+	userId: UserId;
+	winner: boolean;
+	/** Arrived after judging began, so it couldn't win. */
+	late: boolean;
+	/** How long after the winner, ms. Null while still judging (and for the winner, 0). */
+	behindMs: number | null;
+	/**
+	 * The gap to the winner is within the two devices' combined clock-sync
+	 * error, so the order between them isn't certain.
+	 */
+	tooCloseToCall: boolean;
+}
+
+/**
+ * The presses in display order. While judging: arrival order, so rows don't
+ * reshuffle as earlier-stamped presses arrive. Once judged: the winner, then
+ * the rest by time, then presses that arrived too late.
+ */
+export function rankBuzzes(buzz: BuzzState): BuzzRank[] {
+	const winner =
+		buzz.winner === null ? undefined : buzz.presses.find((p) => p.userId === buzz.winner);
+	if (!winner) {
+		return [...buzz.presses]
+			.sort((a, b) => a.receivedAt - b.receivedAt)
+			.map((p) => ({
+				userId: p.userId,
+				winner: false,
+				late: p.late,
+				behindMs: null,
+				tooCloseToCall: false,
+			}));
+	}
+	const onTime = buzz.presses
+		.filter((p) => !p.late)
+		.sort((a, b) => a.at - b.at || a.receivedAt - b.receivedAt);
+	const late = buzz.presses.filter((p) => p.late).sort((a, b) => a.at - b.at);
+	return [...onTime, ...late].map((p) => {
+		const behindMs = Math.max(0, p.at - winner.at);
+		const isWinner = p.userId === winner.userId;
+		return {
+			userId: p.userId,
+			winner: isWinner,
+			late: p.late,
+			behindMs,
+			tooCloseToCall:
+				!isWinner &&
+				!p.late &&
+				winner.error !== undefined &&
+				p.error !== undefined &&
+				behindMs <= winner.error + p.error,
+		};
+	});
 }

@@ -1,6 +1,12 @@
 import { useState, type SubmitEvent } from 'react';
 import type { DraftStatus } from './useManualGame';
-import type { ManualAction, ManualState, Prompt } from '../../engine/segments/manual';
+import {
+	rankBuzzes,
+	type BuzzRank,
+	type ManualAction,
+	type ManualState,
+	type Prompt,
+} from '../../engine/segments/manual';
 import { assertNever } from '../../lib/assertNever';
 import { COLORS, type Color, type WidgetKind, type WidgetSpec } from '../../protocol/widgetSchemas';
 
@@ -246,30 +252,30 @@ function BuzzResults({
 	dispatch: (action: ManualAction) => void;
 }) {
 	const { buzz } = prompt;
-	const presses = [...buzz.presses].sort((a, b) =>
-		a.late === b.late ? a.at - b.at : a.late ? 1 : -1,
-	);
-	const first = presses[0]?.at ?? 0;
+	const ranks = rankBuzzes(buzz);
+	const judging = buzz.judgeAt !== null && buzz.winner === null;
+
+	// One status line that changes in place, so the layout doesn't jump.
+	let status: string;
+	if (buzz.winner !== null) status = `${nameOf(buzz.winner)} was first`;
+	else if (judging) status = 'Judging… waiting a moment for presses still on their way';
+	else status = 'Waiting for someone to buzz…';
+
 	return (
 		<div className="stack">
-			{presses.length === 0 && <p className="muted">Waiting for someone to buzz…</p>}
-			{presses.length > 0 && (
+			<p className={buzz.winner === null ? 'muted' : undefined} role="status">
+				{status}
+			</p>
+			{ranks.length > 0 && (
 				<ol className="results">
-					{presses.map((p) => (
-						<li key={p.userId} className={p.userId === buzz.winner ? 'winner' : undefined}>
-							<span className="name">{nameOf(p.userId)}</span>
-							<span className="muted">
-								{p.late
-									? 'too late'
-									: p.userId === buzz.winner
-										? 'first'
-										: `+${Math.round(p.at - first)} ms`}
-							</span>
+					{ranks.map((r) => (
+						<li key={r.userId} className={r.winner ? 'winner' : undefined}>
+							<span className="name">{nameOf(r.userId)}</span>
+							<span className="muted">{buzzDetail(r)}</span>
 						</li>
 					))}
 				</ol>
 			)}
-			{buzz.judgeAt !== null && buzz.winner === null && <p className="muted">Judging…</p>}
 			{buzz.winner !== null && (
 				<div className="actions">
 					<button
@@ -296,6 +302,15 @@ function BuzzResults({
 			)}
 		</div>
 	);
+}
+
+function buzzDetail(r: BuzzRank): string {
+	if (r.behindMs === null) return r.late ? 'buzzed (too late)' : 'buzzed';
+	if (r.winner) return 'first';
+	const behind = `+${String(Math.round(r.behindMs))} ms`;
+	if (r.late) return `${behind} · after judging closed`;
+	if (r.tooCloseToCall) return `${behind} · too close to call`;
+	return behind;
 }
 
 function describe(widget: WidgetSpec): string {

@@ -3,6 +3,7 @@ import type { WidgetInput, WidgetSpec } from '../../../protocol/widgetSchemas';
 import {
 	initialManualState,
 	manualViewFor,
+	rankBuzzes,
 	reduceManual,
 	type ManualAction,
 	type ManualState,
@@ -140,6 +141,71 @@ describe('buzzer', () => {
 		const { state } = run(start(), [10, { type: 'lock' }], [20, buzz(A, 20, 20)]);
 		expect(state.prompt?.buzz.presses).toHaveLength(0);
 		expect(buzzerState(state, A)).toBe('locked');
+	});
+});
+
+const ranks = (state: ManualState) => {
+	if (!state.prompt) throw new Error('nothing showing');
+	return rankBuzzes(state.prompt.buzz);
+};
+
+describe('buzz ranking for the host', () => {
+	const start = () => run(initialManualState(), [0, push({ kind: 'buzzer' })]).state;
+	const timed = (from: string, at: number, receivedAt: number, error?: number) =>
+		input(from, { kind: 'buzz', at, ...(error !== undefined && { error }) }, receivedAt);
+
+	it('lists presses in arrival order while judging, without deltas', () => {
+		// B's press is earlier but arrives second: the list must not reshuffle.
+		const { state } = run(start(), [150, timed(A, 140, 150)], [200, timed(B, 120, 200)]);
+		expect(ranks(state)).toEqual([
+			{ userId: A, winner: false, late: false, behindMs: null, tooCloseToCall: false },
+			{ userId: B, winner: false, late: false, behindMs: null, tooCloseToCall: false },
+		]);
+	});
+
+	it("shows everyone's time behind the winner once judged, late presses last", () => {
+		const { state } = run(
+			start(),
+			[150, timed(A, 140, 150, 5)],
+			[200, timed(B, 120, 200, 5)],
+			[450, { type: 'tick' }],
+			[600, timed(C, 590, 600, 5)],
+		);
+		expect(ranks(state)).toEqual([
+			{ userId: B, winner: true, late: false, behindMs: 0, tooCloseToCall: false },
+			{ userId: A, winner: false, late: false, behindMs: 20, tooCloseToCall: false },
+			{ userId: C, winner: false, late: true, behindMs: 470, tooCloseToCall: false },
+		]);
+	});
+
+	it("flags a gap within the devices' combined clock error as too close to call", () => {
+		const { state } = run(
+			start(),
+			[150, timed(A, 140, 150, 15)],
+			[160, timed(B, 160, 160, 10)],
+			[450, { type: 'tick' }],
+		);
+		// 20 ms apart, but either clock could be off by 15 + 10 = 25 ms.
+		expect(ranks(state)[1]).toMatchObject({
+			userId: B,
+			behindMs: 20,
+			tooCloseToCall: true,
+		});
+	});
+
+	it('never calls it too close without error bounds (arrival-order judging)', () => {
+		const s = run(initialManualState({ trustTimestamps: false }), [
+			0,
+			push({ kind: 'buzzer' }),
+		]).state;
+		const { state } = run(
+			s,
+			[150, timed(A, 150, 150, 50)],
+			[151, timed(B, 151, 151, 50)],
+			[450, { type: 'tick' }],
+		);
+		expect(state.prompt?.buzz.presses[0]?.error).toBeUndefined();
+		expect(ranks(state)[1]).toMatchObject({ behindMs: 1, tooCloseToCall: false });
 	});
 });
 

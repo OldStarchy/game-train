@@ -15,6 +15,7 @@ Feature: Game night
     And "Alice" buzzes
     And "Bob" buzzes
     Then the host sees that "Alice" buzzed first
+    And the host sees how far behind "Alice" "Bob" buzzed
     And "Alice"'s buzzer says "You're first!"
     And "Bob"'s buzzer says "Too slow"
     When the host marks "Alice" correct

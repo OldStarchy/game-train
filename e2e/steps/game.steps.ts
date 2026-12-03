@@ -67,6 +67,13 @@ Then('the host sees that {string} buzzed first', async ({ game }, name: string) 
 	await expect(game.host.locator('.results li.winner')).toContainText(name);
 });
 
+Then(
+	'the host sees how far behind {string} {string} buzzed',
+	async ({ game }, _winner: string, name: string) => {
+		await expect(game.host.locator('.results li', { hasText: name })).toContainText(/\+\d+ ms/);
+	},
+);
+
 Then("{string}'s buzzer says {string}", async ({ game }, name: string, text: string) => {
 	await expect(game.player(name).locator('.buzzer')).toHaveText(text);
 });

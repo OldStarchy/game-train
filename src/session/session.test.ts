@@ -135,8 +135,14 @@ describe('host and device sessions', () => {
 		alice.sendInput(3, { kind: 'text', value: 'hello' });
 		await advance(10);
 		expect(received).toEqual([
-			// The device clock is 1000 ms behind, but calibration corrects for it.
-			{ from: ALICE, promptId: 3, input: { kind: 'buzz', at: pressedAt }, receivedAt: pressedAt },
+			// The device clock is 1000 ms behind, but calibration corrects for it. The
+			// error bound is 0 because in-memory delivery has no delay.
+			{
+				from: ALICE,
+				promptId: 3,
+				input: { kind: 'buzz', at: pressedAt, error: 0 },
+				receivedAt: pressedAt,
+			},
 			{ from: ALICE, promptId: 3, input: { kind: 'text', value: 'hello' }, receivedAt: pressedAt },
 		]);
 

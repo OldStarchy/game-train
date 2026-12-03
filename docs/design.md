@@ -396,33 +396,34 @@ Dependency rules (enforced by lint):
 
 ## Decision log
 
-| Date       | Decision                                                                                                                                           |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2026-11-11 | Supabase Realtime from the start instead of PeerJS, for remote play and audiences.                                                                 |
-| 2026-11-11 | Host-authoritative engine in the browser, with state persisted to Supabase (host lease) for recovery and handover.                                 |
-| 2026-11-11 | Shared screen is optional by default.                                                                                                              |
-| 2026-11-11 | Buzzers use calibrated host-time timestamps plus a judging window, with an arrival-order mode for untrusted games.                                 |
-| 2026-11-11 | Single package; folder boundaries enforced by lint.                                                                                                |
-| 2026-11-12 | TanStack Router instead of React Router, for schema-validated, type-safe route params.                                                             |
-| 2026-11-12 | Players anonymous; hosts sign in with Discord/Twitch; hosting invite-only via an allow-list.                                                       |
-| 2026-11-12 | Host moderates their room; public-facing inputs are opt-in; user data is size-limited and short-lived.                                             |
-| 2026-11-12 | In-app AI assistant using the host's own API key; edits are validated `ProgrammeEdit` commands.                                                    |
-| 2026-11-12 | User/AI-written rendering code only ever runs in a sandboxed iframe.                                                                               |
-| 2026-11-12 | Parties deferred to host handover (milestone 5); rooms stand alone until then.                                                                     |
-| 2026-11-12 | Limits: 5 open rooms per host, 40 members per room, rooms purged after 24 h idle, anonymous users after 30 days.                                   |
-| 2026-11-12 | Realtime topics allow broadcast only (no presence); membership changes use Postgres Changes.                                                       |
-| 2026-11-12 | Emailed sign-in link as a host sign-in method alongside Discord; it needs no third-party setup.                                                    |
-| 2026-11-12 | A `session` layer holds the connection protocol, separate from transports and UI.                                                                  |
-| 2026-11-12 | A `backend` layer holds Supabase auth and queries; `database.types.ts` is hand-written until type generation runs in CI.                           |
-| 2026-11-12 | Sign-in redirects use PKCE (`?code=`) to the site root, which avoids clashing with hash routing; the app returns to the page that started sign-in. |
-| 2026-11-12 | Host screens are lazy-loaded so players' phones download less.                                                                                     |
-| 2026-11-12 | Database policies are tested against embedded Postgres (PGlite) with a shim for Supabase's auth/realtime schemas.                                  |
-| 2026-11-26 | Senders can also read their one-way topics: Realtime requires read permission to join a channel.                                                   |
-| 2026-11-26 | Membership change notifications use the private `room:{id}:members` topic, so they work with public access off.                                    |
-| 2026-11-26 | Manual mode is the first segment type (`engine/segments/manual`). Undo reverts host actions only, never players' answers.                          |
-| 2026-11-26 | Buzz timestamps are clamped to [buzzer opened, press arrived], so a tampered device can't claim an impossible time.                                |
-| 2026-11-26 | Host game state is saved in the host browser's local storage until the host lease (Supabase snapshot) exists.                                      |
-| 2026-11-26 | Colour-flash strobe is capped at 2.5 flashes/s (under WCAG 2.3.1's 3/s) and respects reduced motion.                                               |
-| 2026-11-26 | End-to-end tests are Gherkin scenarios run with playwright-bdd against a local Supabase stack in CI.                                               |
-| 2026-12-03 | Players report text-answer draft status (typing / unsent), never the text; host-side presence, not saved or undoable.                              |
-| 2026-12-03 | Manual mode `update` edits what's showing without a new prompt, keeping answers, drafts and buzzes.                                                |
+| Date       | Decision                                                                                                                                                      |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-11-11 | Supabase Realtime from the start instead of PeerJS, for remote play and audiences.                                                                            |
+| 2026-11-11 | Host-authoritative engine in the browser, with state persisted to Supabase (host lease) for recovery and handover.                                            |
+| 2026-11-11 | Shared screen is optional by default.                                                                                                                         |
+| 2026-11-11 | Buzzers use calibrated host-time timestamps plus a judging window, with an arrival-order mode for untrusted games.                                            |
+| 2026-11-11 | Single package; folder boundaries enforced by lint.                                                                                                           |
+| 2026-11-12 | TanStack Router instead of React Router, for schema-validated, type-safe route params.                                                                        |
+| 2026-11-12 | Players anonymous; hosts sign in with Discord/Twitch; hosting invite-only via an allow-list.                                                                  |
+| 2026-11-12 | Host moderates their room; public-facing inputs are opt-in; user data is size-limited and short-lived.                                                        |
+| 2026-11-12 | In-app AI assistant using the host's own API key; edits are validated `ProgrammeEdit` commands.                                                               |
+| 2026-11-12 | User/AI-written rendering code only ever runs in a sandboxed iframe.                                                                                          |
+| 2026-11-12 | Parties deferred to host handover (milestone 5); rooms stand alone until then.                                                                                |
+| 2026-11-12 | Limits: 5 open rooms per host, 40 members per room, rooms purged after 24 h idle, anonymous users after 30 days.                                              |
+| 2026-11-12 | Realtime topics allow broadcast only (no presence); membership changes use Postgres Changes.                                                                  |
+| 2026-11-12 | Emailed sign-in link as a host sign-in method alongside Discord; it needs no third-party setup.                                                               |
+| 2026-11-12 | A `session` layer holds the connection protocol, separate from transports and UI.                                                                             |
+| 2026-11-12 | A `backend` layer holds Supabase auth and queries; `database.types.ts` is hand-written until type generation runs in CI.                                      |
+| 2026-11-12 | Sign-in redirects use PKCE (`?code=`) to the site root, which avoids clashing with hash routing; the app returns to the page that started sign-in.            |
+| 2026-11-12 | Host screens are lazy-loaded so players' phones download less.                                                                                                |
+| 2026-11-12 | Database policies are tested against embedded Postgres (PGlite) with a shim for Supabase's auth/realtime schemas.                                             |
+| 2026-11-26 | Senders can also read their one-way topics: Realtime requires read permission to join a channel.                                                              |
+| 2026-11-26 | Membership change notifications use the private `room:{id}:members` topic, so they work with public access off.                                               |
+| 2026-11-26 | Manual mode is the first segment type (`engine/segments/manual`). Undo reverts host actions only, never players' answers.                                     |
+| 2026-11-26 | Buzz timestamps are clamped to [buzzer opened, press arrived], so a tampered device can't claim an impossible time.                                           |
+| 2026-11-26 | Host game state is saved in the host browser's local storage until the host lease (Supabase snapshot) exists.                                                 |
+| 2026-11-26 | Colour-flash strobe is capped at 2.5 flashes/s (under WCAG 2.3.1's 3/s) and respects reduced motion.                                                          |
+| 2026-11-26 | End-to-end tests are Gherkin scenarios run with playwright-bdd against a local Supabase stack in CI.                                                          |
+| 2026-12-03 | Players report text-answer draft status (typing / unsent), never the text; host-side presence, not saved or undoable.                                         |
+| 2026-12-03 | Manual mode `update` edits what's showing without a new prompt, keeping answers, drafts and buzzes.                                                           |
+| 2026-12-03 | Buzzes carry the device's clock-sync error bound; the host sees each player's delta behind the winner, flagged "too close to call" within the combined error. |

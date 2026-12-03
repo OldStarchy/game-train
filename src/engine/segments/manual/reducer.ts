@@ -215,6 +215,7 @@ function applyInput(
 				at,
 				receivedAt: action.receivedAt,
 				late,
+				...(state.settings.trustTimestamps && input.error !== undefined && { error: input.error }),
 			};
 			const judgeAt = buzz.judgeAt ?? action.receivedAt + state.settings.buzzWindowMs;
 			const next: ManualState = {
