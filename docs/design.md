@@ -40,22 +40,23 @@ changes, update this file in the same PR.
 
 ## Concepts
 
-| Term               | Meaning                                                                                                                                                            |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Profile**        | A person's display name and optional avatar. Stored locally and mirrored to Supabase under their anonymous user id.                                                |
-| **Party**          | A persistent group of people playing together over an evening (the Discord call, the lounge room). Survives across games.                                          |
-| **Room**           | One running game within a party. Has a join code, a host, and a programme.                                                                                         |
-| **Host**           | The device currently running the engine for a room. Holds the _host lease_.                                                                                        |
-| **Device role**    | What a connected device is in a room: `host`, `player`, `screen`, `audience`, `moderator`. Fixed by how it joined.                                                 |
-| **Game role**      | A tag on a player or on another role (traitor, captain, `team::red`). Roles attached to a role apply to everyone holding it. Defined and managed by the programme. |
-| **Team**           | A scoped game role, by convention `team::<name>`. Not a separate mechanism.                                                                                        |
-| **Game data**      | A key–value store in game state, namespaced by player, role or the game itself. Scores are entries in it.                                                          |
-| **Programme**      | The full script of a game: its game roles, its round templates, and a schedule. Pure data (JSON).                                                                  |
-| **Segment type**   | Code implementing one round format: `manual`, `buzzer-quiz`, `category-board`, `noise-boys`, `prompt-and-vote`, … Takes parameters.                                |
-| **Round template** | A segment type with parameters filled in, plus which game roles the round needs and how they're assigned. Defined by the programme.                                |
-| **Schedule**       | The programme's ordered list of rounds, each a round template, optionally with parameter overrides.                                                                |
-| **Widget**         | A UI primitive a phone can render: text, buzzer, text input, choice, vote, colour/pattern flash, secret card, timer.                                               |
-| **View**           | What one device should be showing right now: a tree of widgets, computed by the engine per device.                                                                 |
+| Term               | Meaning                                                                                                                                                   |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Profile**        | A person's display name and optional avatar. Stored locally and mirrored to Supabase under their anonymous user id.                                       |
+| **Party**          | A persistent group of people playing together over an evening (the Discord call, the lounge room). Survives across games.                                 |
+| **Room**           | One running game within a party. Has a join code, a host, and a programme.                                                                                |
+| **Host**           | The device currently running the engine for a room. Holds the _host lease_.                                                                               |
+| **Device role**    | What a connected device is in a room: `host`, `player`, `screen`, `audience`, `moderator`. Fixed by how it joined.                                        |
+| **Tag**            | A name on a player or on another tag (`traitor`, `captain`, `team::red`). Tags on a tag apply to everyone holding it. Teams and game roles are both tags. |
+| **Team**           | A tag scoped `team::<name>`. Not a separate mechanism.                                                                                                    |
+| **Game data**      | A key–value store in game state, namespaced by player, tag or the game itself. Scores are entries in it.                                                  |
+| **Info widget**    | A display (scoreboard, team list) driven by a query over players, tags and game data, evaluated per viewing device.                                       |
+| **Programme**      | The full script of a game: its tag definitions, round templates and schedule. Pure data (JSON).                                                           |
+| **Segment type**   | Code implementing one round format: `manual`, `buzzer-quiz`, `category-board`, `noise-boys`, `prompt-and-vote`, … Takes parameters.                       |
+| **Round template** | A segment type with parameters filled in, plus the tags the round needs, how they're assigned, and the info widgets it shows.                             |
+| **Schedule**       | The programme's ordered list of rounds, each a round template, optionally with parameter overrides.                                                       |
+| **Widget**         | A UI primitive a phone can render: text, buzzer, text input, choice, vote, colour/pattern flash, secret card, timer.                                      |
+| **View**           | What one device should be showing right now: a tree of widgets, computed by the engine per device.                                                        |
 
 Parties are built with host handover (milestone 5); until then a room stands
 alone. Parties make "someone else hosts the next game" cheap: the new host creates a
@@ -273,14 +274,15 @@ internet is skewed by each player's latency. So:
 
 - A programme is JSON validated by a Zod schema, versioned (`schemaVersion`)
   with migrations, so saved and shared programmes keep working.
-- It declares game roles and round templates, then a schedule of rounds built
-  from them (see _Game roles, game data and the schedule_).
+- It declares tag definitions and round templates, then a schedule of rounds built
+  from them (see _Tags, game data and the schedule_).
 - Built via **presets** and **wizards**: a wizard is a form that produces
   segment config for a segment type. The host can also edit programmes
   directly.
 - **All edits are commands.** Wizards, the manual editor and the AI assistant
-  all produce the same `ProgrammeEdit` operations (define a game role, add or
-  change a round template, add/move/remove a scheduled round, set scoring, …). This gives one validation path, undo, and
+  all produce the same `ProgrammeEdit` operations (define a tag, add or
+  change a round template, add/move/remove a scheduled round, define an info
+  widget's query, …). This gives one validation path, undo, and
   reviewable diffs ("the assistant wants to make these 3 changes").
 - The `manual` segment type is the improvisation toolkit: the host pushes any
   widget to any set of devices and scores freely. Every automated segment type
@@ -288,73 +290,118 @@ internet is skewed by each player's latency. So:
 - Programmes can be exported as a file and shared via link (stored in
   Supabase).
 
-### Game roles, game data and the schedule
+### Tags, game data and the schedule
 
 Most game-show formats are a few round formats with different settings, run
 in some order, with players or teams taking turns at different jobs. The
 programme describes that; the engine runs it; the host can override anything.
 
-**Game roles are tags.** A role is a name the programme defines (`traitor`,
-`captain`, `judge`, `team::red`). It can be put on players, and on other
-roles: a role attached to a role applies to everyone who holds that role.
-So teams need no mechanism of their own:
+**Tags.** A tag is a name (`traitor`, `captain`, `team::red`, `in-play`). It
+can be put on players, and on other tags: a tag on a tag applies to everyone
+who holds that tag. Everything that groups or marks players is a tag:
 
-- A team is a role, by convention scoped `team::<name>`. Joining Red means
-  getting `team::red`.
-- "Red is attacking this round" means attaching `attacking` to `team::red`;
+- **Teams** are tags, by convention `team::<name>`. Joining Red means getting
+  `team::red`.
+- **Game roles** (traitor, judge, "the one who knows the rule") are tags with
+  rules attached by a tag definition (below).
+- "Red is attacking this round" means putting `attacking` on `team::red`;
   every member of Red then effectively holds `attacking`, for targeting and
   for visibility.
-- A player's **effective roles** are their own roles plus, transitively,
-  every role attached to those. Attaching a role to itself, directly or
-  through a chain, is refused.
+- A player's **effective tags** are their own tags plus, transitively, every
+  tag on those. Putting a tag on itself, directly or through a chain, is
+  refused.
 
-A player can hold any number of roles. The engine doesn't enforce
-exclusivity: if a game needs "never both traitor and detective", its
-procedures and host are responsible.
+A player can hold any number of tags. The engine doesn't enforce exclusivity:
+if a game needs "never both traitor and detective", its procedures and host
+are responsible.
 
 **Scopes.** A `scope::value` name (like GitLab's scoped labels) groups related
-roles: `team::red`, `team::blue`, `phase::final`. Scopes are for the host UI:
-roles in a scope share a colour and are listed together, and the UI offers
-**move to** within a scope (remove the player's other `team::` roles, add
-this one), which is what switching teams is. Not enforced by the engine.
+tags: `team::red`, `team::blue`, `phase::final`. In the host UI, tags in a
+scope share a colour and are listed together, and the UI offers **move to**
+within a scope (remove the player's other `team::` tags, add this one), which
+is what switching teams is. Not enforced by the engine.
 
-Each role definition declares:
+**Tag definitions** attach rules to a tag, or to a pattern of tags
+(`team::*`):
 
 | Field        | Meaning                                                                                                   |
 | ------------ | --------------------------------------------------------------------------------------------------------- |
-| `count`      | How many direct holders: a fixed number, a range, or a share (e.g. "one per 4 players, at least 1").      |
 | `visibility` | Who knows who holds it: everyone, holders only (traitors know each other), only the holder, or host only. |
-| `lifetime`   | `round` (cleared when the round ends) or `game` (kept until changed).                                     |
-| `onVacancy`  | What happens if a holder leaves: reassign by the role's procedure, leave empty, or pause for the host.    |
+| `count`      | How many direct holders: a fixed number, a range, or a share (e.g. "one per 4 players, at least 1").      |
+| `lifetime`   | `round` (removed when the round ends) or `game` (kept until changed).                                     |
+| `onVacancy`  | What happens if a holder leaves: reassign by the tag's procedure, leave empty, or pause for the host.     |
+| `assign`     | An assignment procedure run at round setup (below).                                                       |
 
-Visibility is enforced the same way as everything secret: per-device views
-(see _Host-authoritative engine_). A player's phone only ever learns the
-roles it's allowed to know, so a traitor's identity can't be found in
-another player's network traffic.
+A tag with no definition is visible to the host only. Visibility is enforced
+the same way as everything secret: per-device views (see _Host-authoritative
+engine_). A player's phone only ever learns the tags it's allowed to know, so
+a traitor's identity can't be found in another player's network traffic.
 
 **Selectors** say who something is for: a widget, a score change, the pool a
-procedure picks from. A selector is a small expression over effective roles
-and player ids: `team::red`, `!triage`, `attacking & !captain`,
+procedure picks from. A selector is a small expression over effective tags and
+player ids: `team::red`, `team::*`, `!triage`, `attacking & !captain`,
 `team::red | team::blue`. There's no built-in "everyone"; a game that wants
-one defines it (`!triage`, or an `in-play` role added as players come out of
+one defines it (`!triage`, or an `in-play` tag added as players come out of
 triage). Selectors are resolved when used, so they follow reassignments.
 Manual mode targets with selectors too.
 
 **Game data** is a key–value store in game state, namespaced by subject: a
-player, a role, or the game. Scores are just entries: a player's `score`, the
+player, a tag, or the game. Scores are just entries: a player's `score`, the
 `score` of `team::red`. Games define their own keys by convention, such as
 `round-points`, `last-winner` or `lives`. Values are small JSON (numbers,
 strings, booleans, short lists), size-limited like everything else. Changes
 come from the host, procedures and round types, and are undoable host
-actions.
+actions. A programme can mark keys **private** (a traitor's secret target):
+they're only ever shown to the host.
 
-Moving a player between teams changes only their roles. It doesn't touch any
+Moving a player between teams changes only their tags. It doesn't touch any
 data: the player keeps their own entries, and each team keeps its own. If
 points should move with them, the host moves them.
 
-**Assignment.** The host can add or remove any role on any player or role,
-at any time. A programme can also give each role an **assignment procedure**,
-run when a round starts (its _setup_). Procedures are a fixed library of
+**Info widgets and queries.** Scoreboards, team lists, "who's still in" and
+other displays are info widgets, each driven by a **query**. A query is data,
+not a language: a structured object like a pivot table's settings, produced
+by wizards, the AI assistant or an editor, and validated like any other
+programme content. Written out informally:
+
+```
+select .name, .score from players where team::* order by .score desc
+select .name, .score, count(members) from tags team::*
+select .name, .score from players group by team::*      (one section per team)
+```
+
+As data, the first is roughly:
+
+```json
+{
+  "from": "players",
+  "where": "team::*",
+  "select": ["name", "score"],
+  "orderBy": [{ "key": "score", "dir": "desc" }]
+}
+```
+
+- `from` is `players` (one row per player: name, id, data keys) or a tag
+  pattern (one row per matching tag: name, data keys, members).
+- `where` is a selector; `groupBy` takes a scope (`team::*`) and makes one
+  section per tag, with aggregates (`count`, `sum`, `min`, `max`, `avg`) over
+  each section. "A team's total of its members' points" is a query, not a
+  scoring mode.
+- `orderBy` and `limit` as usual.
+
+The host evaluates each info widget **per device**, as the viewer: tags that
+device can't see behave as if they don't exist (so "players with `traitor`"
+is empty for non-traitors) and private data keys are left out. A widget only
+shows what its author chose, and never leaks a secret tag. Results update
+when the data or tags they read change.
+
+A text syntax like the lines above could be added later as an authoring
+convenience, compiling to the same objects; nothing in the engine depends on
+it.
+
+**Assignment.** The host can add or remove any tag on any player or tag, at
+any time. A tag definition can also give an **assignment procedure**, run
+when a round starts (its _setup_). Procedures are a fixed library of
 declarative steps with parameters, not code:
 
 - `random`: pick N from a selector at random, optionally excluding whoever
@@ -364,43 +411,53 @@ declarative steps with parameters, not code:
 - `by-data`: rank a selector by a game-data key and take the top or bottom N
   ("last round's winner" is the highest `round-points`).
 - `volunteer` / `vote`: players choose, through a widget.
-- `per-role`: one per holder group, e.g. one captain within each `team::`
-  role, chosen by any of the above.
+- `per-tag`: one per group, e.g. one captain within each `team::*` tag,
+  chosen by any of the above.
+- `split`: share a selector out between tags as evenly as possible (deal
+  players into `team::red` and `team::blue`).
 
 Procedures run in the engine, so randomness comes from a seeded generator
 whose seed is part of game state: results are reproducible, undo restores
 exactly, and a host can "re-roll" a draw deliberately. Every assignment,
 manual or procedural, is a host action and can be undone.
 
-**Round templates and the schedule.** A round template is a segment type plus
-parameters (questions, timers, point values), the game roles the round needs,
-and how each is assigned. The schedule lists rounds in order, each naming a
-template and optionally overriding its parameters ("same as round 1, but
-double points"). Each round runs:
+**Revealing assignments.** Setup ends by telling each device what it's now
+allowed to know: a "you're on Red" / "you are the traitor" card on each phone,
+and whatever info widgets the round shows (team lists, captains). How
+dramatically that happens (a quiet card, a countdown, a draw animation on the
+screen device) is a widget choice in the round template, not engine logic.
 
-1. **Setup:** clear expired round-scoped roles, run assignment procedures,
-   reveal roles to the devices allowed to see them, show the round intro.
+**Round templates and the schedule.** A round template is a segment type plus
+parameters (questions, timers, point values), the tags the round needs and
+how each is assigned, and the info widgets it shows. The schedule lists
+rounds in order, each naming a template and optionally overriding its
+parameters ("same as round 1, but double points"). Each round runs:
+
+1. **Setup:** remove expired round-scoped tags, run assignment procedures,
+   reveal assignments to the devices allowed to see them, show the round
+   intro.
 2. **Play:** the segment type's reducer, as now.
 3. **Teardown:** apply scoring, write whatever results the game's conventions
-   record into game data, clear round-scoped roles, show a scoreboard if the
+   record into game data, remove round-scoped tags, show a scoreboard if the
    programme asks for one.
 
 What counts as a round's "result" is the programme's convention, not a fixed
-engine format: round types write game data, and later procedures read it.
+engine format: round types write game data, and later procedures and queries
+read it.
 
 The happy path is the host pressing "next" between rounds; at any point the
-host can change roles or data, re-run setup, skip, or drop into manual mode,
+host can change tags or data, re-run setup, skip, or drop into manual mode,
 and return to the schedule.
 
 **Late joiners and triage.** Where new arrivals go depends on the game, so a
-programme names an **entry role** that every player gets on joining, and the
+programme names an **entry tag** that every player gets on joining, and the
 host (or a procedure) moves them on from it, a bit like a card waiting in
-exile. Programmes that don't name one use a built-in `triage` role. Being in
+exile. Programmes that don't name one use a built-in `triage` tag. Being in
 triage only matters through selectors: a game that targets `!triage` leaves
 them out.
 
 **Deferred:** whether audiences (e.g. a Twitch chat) can be "in on" secret
-roles. It's a per-game choice, decided when audience views are built.
+tags. It's a per-game choice, decided when audience views are built.
 
 ## AI-assisted authoring
 
@@ -517,12 +574,13 @@ The authoritative list is `layers` in `eslint.config.js`.
    responses; buzzer judging; scoreboard; undo. First playable game night.
    Game state is saved on the host device only; saving it to Supabase comes
    with host handover.
-4. **Programmes:** move scores, roles and game data out of manual mode into
-   game-level state (bumping the saved-state version); game roles as tags
-   attachable to roles, with scopes; selectors; game data; role visibility in
-   per-device views; assignment procedures; round templates, schedule,
-   setup/teardown and the host's "next" flow. Manual mode gains role, team and
-   selector controls. First preset: the category board ("Old West for $200").
+4. **Programmes:** move scores and other game state out of manual mode into
+   game-level state (bumping the saved-state version); tags (on players and
+   on tags) with scopes and definitions; selectors; game data; per-device tag
+   visibility; info widgets with queries (scoreboard and team list first);
+   assignment procedures; round templates, schedule, setup/teardown and the
+   host's "next" flow. Manual mode gains tag, team and selector controls.
+   First preset: the category board ("Old West for $200").
 5. **Presets and wizards:** buzzer quiz, Noise Boys, prompt-and-vote;
    programme save/share; screen and audience roles; parties and host
    handover; Twitch sign-in.
@@ -573,3 +631,6 @@ The authoritative list is `layers` in `eslint.config.js`.
 | 2026-12-06 | Selectors are expressions over effective roles (`team::red & !captain`); no built-in "everyone". The built-in entry role is `triage`.                                                                                       |
 | 2026-12-06 | Game data: a namespaced key–value store (player, role or game). Scores are entries; moving teams never moves data.                                                                                                          |
 | 2026-12-06 | Round results are a programme convention written to game data; procedures rank by data keys (`by-data`). Supersedes per-team score modes and `from-result`.                                                                 |
+| 2026-12-06 | "Tag" replaces "game role" as the engine concept; game roles and teams are tags with definitions (visibility, count, lifetime, vacancy, assignment), which can match patterns (`team::*`). Undefined tags are host-only.    |
+| 2026-12-06 | Info widgets are driven by queries stored as structured data (from, where, select, groupBy, orderBy, limit), evaluated per device as that viewer; a text syntax is optional sugar.                                          |
+| 2026-12-06 | Game data has no visibility of its own: info widgets choose what to show, secret tags are hidden per viewer, and programmes can mark keys private (host-only).                                                              |
