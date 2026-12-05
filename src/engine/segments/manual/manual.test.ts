@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { WidgetInput, WidgetSpec } from '../../../protocol/widgetSchemas';
 import {
 	initialManualState,
-	manualViewFor,
+	manualPromptBlock,
 	rankBuzzes,
 	reduceManual,
 	type ManualAction,
@@ -17,7 +17,7 @@ const C = 'cccccccc-0000-4000-8000-000000000003';
 function run(state: ManualState, ...steps: [number, ManualAction][]) {
 	let wakeAt: number | undefined;
 	for (const [now, action] of steps) {
-		const result = reduceManual(state, action, { now });
+		const result = reduceManual(state, action, { now, matches: noSelectors });
 		state = result.state;
 		wakeAt = result.wakeAt;
 	}
@@ -41,9 +41,14 @@ const input = (from: string, i: WidgetInput, receivedAt: number, promptId = 1): 
 const buzz = (from: string, at: number, receivedAt: number) =>
 	input(from, { kind: 'buzz', at }, receivedAt);
 
+/** Selector targeting is resolved by the game; these tests use 'all' and lists. */
+const noSelectors = () => false;
+
+const view = (state: ManualState, userId: string) => manualPromptBlock(state, userId, noSelectors);
+
 const buzzerState = (state: ManualState, userId: string) => {
-	const view = manualViewFor(state, userId);
-	return view.screen === 'widget' && view.state.kind === 'buzzer' ? view.state.status : null;
+	const block = view(state, userId);
+	return block?.state.kind === 'buzzer' ? block.state.status : null;
 };
 
 describe('buzzer', () => {
@@ -119,7 +124,7 @@ describe('buzzer', () => {
 			[20, input(A, { kind: 'buzz', at: 1 }, 20, 99)],
 		);
 		expect(state.prompt?.buzz.presses).toHaveLength(1);
-		expect(manualViewFor(state, B)).toEqual({ screen: 'lobby', message: 'Waiting for the host…' });
+		expect(view(state, B)).toBeNull();
 	});
 
 	it('re-arm keeps the previous winner out and opens it for everyone else', () => {
@@ -228,11 +233,11 @@ describe('responses', () => {
 			// Trimmed to the widget's limit.
 			[B]: { kind: 'text', value: 'banan' },
 		});
-		expect(manualViewFor(state, A)).toMatchObject({
+		expect(view(state, A)).toMatchObject({
 			state: { kind: 'text-input', submitted: 'pear', locked: true },
 		});
 		// A's view contains nothing about B's answer.
-		expect(JSON.stringify(manualViewFor(state, A))).not.toContain('banan');
+		expect(JSON.stringify(view(state, A))).not.toContain('banan');
 	});
 
 	it('rejects choice indexes outside the options', () => {
@@ -297,73 +302,10 @@ describe('editing what is showing', () => {
 		expect(state.prompt?.responses).toEqual({ [A]: { kind: 'choice', index: 0 } });
 	});
 
-	it('refuses a different widget kind, and can be undone', () => {
+	it('refuses a different widget kind', () => {
 		const s = run(initialManualState(), [0, push({ kind: 'text', body: 'tpyo' })]).state;
 		expect(run(s, [1, { type: 'update', widget: { kind: 'buzzer' }, targets: 'all' }]).state).toBe(
 			s,
 		);
-		const edited = run(s, [
-			1,
-			{ type: 'update', widget: { kind: 'text', body: 'typo' }, targets: 'all' },
-		]).state;
-		expect(run(edited, [2, { type: 'undo' }]).state.prompt?.widget).toEqual({
-			kind: 'text',
-			body: 'tpyo',
-		});
-	});
-});
-
-describe('scores and undo', () => {
-	it('awards points and undoes them one step at a time', () => {
-		const { state } = run(
-			initialManualState(),
-			[0, { type: 'award', userId: A, points: 2 }],
-			[1, { type: 'award', userId: B, points: 1 }],
-			[2, { type: 'award', userId: A, points: -1 }],
-		);
-		expect(state.scores).toEqual({ [A]: 1, [B]: 1 });
-		expect(state.undo.map((u) => u.label)).toEqual(['+2', '+1', '-1']);
-
-		const once = run(state, [3, { type: 'undo' }]).state;
-		expect(once.scores).toEqual({ [A]: 2, [B]: 1 });
-		const all = run(
-			once,
-			[4, { type: 'undo' }],
-			[5, { type: 'undo' }],
-			[6, { type: 'undo' }],
-		).state;
-		expect(all.scores).toEqual({});
-	});
-
-	it('undoing a score change keeps answers that arrived since', () => {
-		const s = run(
-			initialManualState(),
-			[0, push({ kind: 'text-input', prompt: '?', maxLength: 140 })],
-			[1, { type: 'award', userId: A, points: 1 }],
-			[2, input(B, { kind: 'text', value: 'late answer' }, 2)],
-			[3, { type: 'undo' }],
-		).state;
-		expect(s.scores).toEqual({});
-		expect(s.prompt?.responses[B]).toEqual({ kind: 'text', value: 'late answer' });
-	});
-
-	it('undo restores the previous screen after a push or clear', () => {
-		const first = run(initialManualState(), [0, push({ kind: 'text', body: 'one' })]).state;
-		const second = run(first, [1, push({ kind: 'text', body: 'two' })]).state;
-		expect(run(second, [2, { type: 'undo' }]).state.prompt?.widget).toEqual({
-			kind: 'text',
-			body: 'one',
-		});
-		const cleared = run(second, [2, { type: 'clear' }]).state;
-		expect(cleared.prompt).toBeNull();
-		expect(run(cleared, [3, { type: 'undo' }]).state.prompt?.widget).toEqual({
-			kind: 'text',
-			body: 'two',
-		});
-	});
-
-	it('undo with nothing to undo changes nothing', () => {
-		const s = initialManualState();
-		expect(reduceManual(s, { type: 'undo' }, { now: 0 }).state).toBe(s);
 	});
 });

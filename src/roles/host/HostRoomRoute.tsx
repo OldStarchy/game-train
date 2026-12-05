@@ -12,7 +12,9 @@ import { joinUrl } from '../../app/joinUrl';
 import { useServices } from '../../app/services';
 import { ConnectionBanner, errorMessage } from '../shared/messages';
 import { ManualPanel } from './ManualPanel';
-import { useManualGame } from './useManualGame';
+import { TagsPanel } from './TagsPanel';
+import { useGame } from './useGame';
+import { scoreOf } from '../../engine/game';
 import { useRoomMembers } from './useRoomMembers';
 
 const route = getRouteApi('/host/room/$roomId');
@@ -107,7 +109,6 @@ function RoomControl({
 
 	const approved = useMemo(() => members?.filter((m) => m.status === 'approved') ?? [], [members]);
 	const pending = useMemo(() => members?.filter((m) => m.status === 'pending') ?? [], [members]);
-	const approvedIds = useMemo(() => approved.map((m) => m.userId), [approved]);
 	const players = useMemo(
 		() =>
 			approved.map((m) => ({
@@ -123,7 +124,7 @@ function RoomControl({
 		store.current?.setMembers(players);
 	}, [store, players]);
 
-	const game = useManualGame(room.id, store, approvedIds);
+	const game = useGame(room.id, store, players);
 
 	useEffect(() => {
 		store.current?.setRoom({ name: room.name, status: room.status });
@@ -260,6 +261,10 @@ function RoomControl({
 				/>
 			)}
 
+			{!ended && approved.length > 0 && (
+				<TagsPanel state={game.state} dispatch={game.dispatch} players={players} />
+			)}
+
 			<section className="stack">
 				<h2>Players ({approved.length})</h2>
 				{approved.length === 0 && <p className="muted">No one has joined yet.</p>}
@@ -282,7 +287,7 @@ function RoomControl({
 										onClick={() => {
 											game.dispatch({
 												type: 'award',
-												userId: m.userId,
+												subject: { player: m.userId },
 												points: -1,
 												label: `-1 ${m.profile?.name ?? 'player'}`,
 											});
@@ -290,7 +295,7 @@ function RoomControl({
 									>
 										−
 									</button>
-									<span className="score">{game.state.scores[m.userId] ?? 0}</span>
+									<span className="score">{scoreOf(game.state, { player: m.userId })}</span>
 									<button
 										type="button"
 										className="secondary small"
@@ -298,7 +303,7 @@ function RoomControl({
 										onClick={() => {
 											game.dispatch({
 												type: 'award',
-												userId: m.userId,
+												subject: { player: m.userId },
 												points: 1,
 												label: `+1 ${m.profile?.name ?? 'player'}`,
 											});

@@ -13,7 +13,7 @@ import {
  * Limits on strings and arrays bound the work a malicious peer can cause.
  */
 
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 
 const timestamp = z.number().nonnegative();
 const shortText = (max: number) => z.string().max(max);
@@ -83,15 +83,46 @@ export const KickedSchema = z.object({
 	banned: z.boolean(),
 });
 
-/** What the device should show. */
+/** A widget the device is being asked to respond to (or just shown). */
+export const PromptBlockSchema = z.object({
+	kind: z.literal('prompt'),
+	promptId: PromptIdSchema,
+	widget: WidgetSpecSchema,
+	state: WidgetStateSchema,
+});
+export type PromptBlock = z.infer<typeof PromptBlockSchema>;
+
+/** A display-only value in an info widget's result. */
+export const CellSchema = z.union([shortText(200), z.number(), z.boolean(), z.null()]);
+
+/**
+ * An info widget's result for this device: its query already evaluated on
+ * the host, as this viewer. With a template, the first row fills `{column}`
+ * placeholders; otherwise the rows are shown as a list or table.
+ */
+export const InfoBlockSchema = z.object({
+	kind: z.literal('info'),
+	id: shortText(40),
+	title: shortText(80).optional(),
+	template: shortText(200).optional(),
+	columns: z.array(shortText(40)).max(8),
+	/** Column headings to show, when they differ from the column keys. */
+	headings: z.array(shortText(40)).max(8).optional(),
+	rows: z.array(z.array(CellSchema).max(8)).max(40),
+});
+export type InfoBlock = z.infer<typeof InfoBlockSchema>;
+
+export const BlockSchema = z.discriminatedUnion('kind', [PromptBlockSchema, InfoBlockSchema]);
+export type Block = z.infer<typeof BlockSchema>;
+
+/**
+ * What the device should show. `layout` is the game's view: standing info
+ * widgets (which rarely change) and, when the device is being asked
+ * something, the current prompt.
+ */
 export const ViewSchema = z.discriminatedUnion('screen', [
 	z.object({ screen: z.literal('lobby'), message: shortText(200).optional() }),
-	z.object({
-		screen: z.literal('widget'),
-		promptId: PromptIdSchema,
-		widget: WidgetSpecSchema,
-		state: WidgetStateSchema,
-	}),
+	z.object({ screen: z.literal('layout'), blocks: z.array(BlockSchema).max(12) }),
 ]);
 export type View = z.infer<typeof ViewSchema>;
 

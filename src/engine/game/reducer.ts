@@ -1,0 +1,227 @@
+import { assertNever } from '../../lib/assertNever';
+import type { UserId } from '../../protocol/topics';
+import type { ReducerContext, ReducerResult } from '../context';
+import { manualUndoLabel, reduceManual, type ManualAction } from '../segments/manual';
+import { matchesSelector } from './selector';
+import {
+	MAX_UNDO,
+	subjectKey,
+	type DataValue,
+	type GameState,
+	type Subject,
+	type UndoEntry,
+} from './state';
+import {
+	deleteTag,
+	effectiveTags,
+	moveTo,
+	setPlayerTag,
+	setTagTag,
+	type TagDefinition,
+	type TagName,
+	type TagPattern,
+} from './tags';
+
+export type GameAction =
+	/** Anything for the current round type. */
+	| { type: 'manual'; action: ManualAction }
+	// Tags (host)
+	/** Create a tag, optionally with its rules for who can see it. */
+	| { type: 'create-tag'; name: TagName; definition?: TagDefinition }
+	| { type: 'delete-tag'; name: TagName }
+	| { type: 'define-tag'; pattern: TagPattern; definition: TagDefinition }
+	| { type: 'tag'; on: { player: UserId } | { tag: TagName }; tag: TagName; add: boolean }
+	/** Give a player a tag, removing their other tags in its scope (switching teams). */
+	| { type: 'move-to'; player: UserId; tag: TagName }
+	/** Create `team::<name>` tags, visible to everyone. */
+	| { type: 'make-teams'; names: readonly string[] }
+	// Game data (host)
+	| { type: 'award'; subject: Subject; points: number; label?: string }
+	| { type: 'set-data'; subject: Subject; key: string; value: DataValue; label?: string }
+	| { type: 'undo' };
+
+/** Whether a player matches a selector, by their full effective tags (host-side). */
+export function playerMatches(state: GameState, userId: UserId, selector: string): boolean {
+	return matchesSelector(selector, { tags: effectiveTags(state.tags, userId), playerId: userId });
+}
+
+export function reduceGame(
+	state: GameState,
+	action: GameAction,
+	ctx: ReducerContext,
+): ReducerResult<GameState> {
+	switch (action.type) {
+		case 'manual': {
+			const result = reduceManual(state.manual, action.action, {
+				...ctx,
+				matches: (userId, selector) => playerMatches(state, userId, selector),
+			});
+			if (result.state === state.manual) return { state };
+			const label = manualUndoLabel(action.action);
+			const base =
+				label === null
+					? state
+					: withUndo(state, { label, restore: 'prompt', prompt: state.manual.prompt });
+			return {
+				state: { ...base, manual: result.state },
+				...(result.wakeAt !== undefined && { wakeAt: result.wakeAt }),
+			};
+		}
+
+		case 'create-tag':
+			if (state.tagNames.includes(action.name)) return { state };
+			return {
+				state: {
+					...tagsUndo(state, `create ${action.name}`),
+					tagNames: [...state.tagNames, action.name],
+					...(action.definition && {
+						tagDefs: { ...state.tagDefs, [action.name]: action.definition },
+					}),
+				},
+			};
+
+		case 'delete-tag':
+			return {
+				state: {
+					...tagsUndo(state, `delete ${action.name}`),
+					tags: deleteTag(state.tags, action.name),
+					tagNames: state.tagNames.filter((t) => t !== action.name),
+					tagDefs: withoutKey(state.tagDefs, action.name),
+				},
+			};
+
+		case 'define-tag':
+			return {
+				state: {
+					...tagsUndo(state, `define ${action.pattern}`),
+					tagDefs: { ...state.tagDefs, [action.pattern]: action.definition },
+				},
+			};
+
+		case 'tag': {
+			const graph =
+				'player' in action.on
+					? setPlayerTag(state.tags, action.on.player, action.tag, action.add)
+					: setTagTag(state.tags, action.on.tag, action.tag, action.add);
+			// Refused: it would make a tag imply itself.
+			if (graph === null) return { state };
+			return {
+				state: {
+					...tagsUndo(state, `${action.add ? 'add' : 'remove'} ${action.tag}`),
+					tags: graph,
+					tagNames: known(state.tagNames, action.tag),
+				},
+			};
+		}
+
+		case 'move-to':
+			return {
+				state: {
+					...tagsUndo(state, `move to ${action.tag}`),
+					tags: moveTo(state.tags, action.player, action.tag),
+					tagNames: known(state.tagNames, action.tag),
+				},
+			};
+
+		case 'make-teams': {
+			let names = state.tagNames;
+			for (const n of action.names) names = known(names, `team::${n}`);
+			return {
+				state: {
+					...tagsUndo(state, 'make teams'),
+					tagNames: names,
+					tagDefs: { 'team::*': { visibility: 'everyone' }, ...state.tagDefs },
+				},
+			};
+		}
+
+		case 'award': {
+			if (action.points === 0) return { state };
+			const key = subjectKey(action.subject);
+			const current = state.data[key]?.score;
+			const score = (typeof current === 'number' ? current : 0) + action.points;
+			const label = action.label ?? `${action.points > 0 ? '+' : ''}${action.points}`;
+			return {
+				state: { ...dataUndo(state, label), data: setEntry(state.data, key, 'score', score) },
+			};
+		}
+
+		case 'set-data':
+			return {
+				state: {
+					...dataUndo(state, action.label ?? `set ${action.key}`),
+					data: setEntry(state.data, subjectKey(action.subject), action.key, action.value),
+				},
+			};
+
+		case 'undo': {
+			const entry = state.undo.at(-1);
+			if (!entry) return { state };
+			const undo = state.undo.slice(0, -1);
+			switch (entry.restore) {
+				case 'prompt':
+					return { state: { ...state, undo, manual: { ...state.manual, prompt: entry.prompt } } };
+				case 'data':
+					return { state: { ...state, undo, data: entry.data } };
+				case 'tags':
+					return {
+						state: {
+							...state,
+							undo,
+							tags: entry.tags,
+							tagNames: entry.tagNames,
+							tagDefs: entry.tagDefs,
+						},
+					};
+				default:
+					return assertNever(entry);
+			}
+		}
+
+		default:
+			return assertNever(action);
+	}
+}
+
+function withUndo(state: GameState, entry: UndoEntry): GameState {
+	return { ...state, undo: [...state.undo, entry].slice(-MAX_UNDO) };
+}
+
+function tagsUndo(state: GameState, label: string): GameState {
+	return withUndo(state, {
+		label,
+		restore: 'tags',
+		tags: state.tags,
+		tagNames: state.tagNames,
+		tagDefs: state.tagDefs,
+	});
+}
+
+function dataUndo(state: GameState, label: string): GameState {
+	return withUndo(state, { label, restore: 'data', data: state.data });
+}
+
+function known(names: readonly TagName[], tag: TagName): readonly TagName[] {
+	return names.includes(tag) ? names : [...names, tag];
+}
+
+function setEntry(
+	data: GameState['data'],
+	subject: string,
+	key: string,
+	value: DataValue,
+): GameState['data'] {
+	return { ...data, [subject]: { ...data[subject], [key]: value } };
+}
+
+function withoutKey<T>(record: Readonly<Record<string, T>>, key: string): Record<string, T> {
+	const out: Record<string, T> = {};
+	for (const [k, v] of Object.entries(record)) if (k !== key) out[k] = v;
+	return out;
+}
+
+/** A player's score. */
+export function scoreOf(state: GameState, subject: Subject): number {
+	const v = state.data[subjectKey(subject)]?.score;
+	return typeof v === 'number' ? v : 0;
+}

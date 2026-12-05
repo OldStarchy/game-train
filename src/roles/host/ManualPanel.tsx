@@ -1,11 +1,13 @@
 import { useState, type SubmitEvent } from 'react';
-import type { DraftStatus } from './useManualGame';
+import type { DraftStatus } from './useGame';
+import { playerMatches, selectorError, type GameAction, type GameState } from '../../engine/game';
 import {
+	isTargeted,
 	rankBuzzes,
 	type BuzzRank,
 	type ManualAction,
-	type ManualState,
 	type Prompt,
+	type Targets,
 } from '../../engine/segments/manual';
 import { assertNever } from '../../lib/assertNever';
 import { COLORS, type Color, type WidgetKind, type WidgetSpec } from '../../protocol/widgetSchemas';
@@ -24,6 +26,8 @@ const KIND_LABELS: Record<WidgetKind, string> = {
 	flash: 'Colour',
 };
 
+type Award = (userId: string, points?: number) => void;
+
 /** The host's improvisation toolkit: show anything on players' screens and score it. */
 export function ManualPanel({
 	state,
@@ -31,16 +35,31 @@ export function ManualPanel({
 	players,
 	drafts,
 }: {
-	state: ManualState;
-	dispatch: (action: ManualAction) => void;
+	state: GameState;
+	dispatch: (action: GameAction) => void;
 	players: readonly PanelPlayer[];
 	drafts: ReadonlyMap<string, DraftStatus>;
 }) {
 	const lastUndo = state.undo.at(-1);
+	const prompt = state.manual.prompt;
 	// Editing loads what's showing into the composer. Each edit gets a fresh
 	// composer (keyed by `token`) so its fields start from the current widget.
 	const [editing, setEditing] = useState<{ token: number; promptId: number } | null>(null);
-	const editingPrompt = editing && state.prompt?.id === editing.promptId ? state.prompt : null;
+	const editingPrompt = editing && prompt?.id === editing.promptId ? prompt : null;
+	const manual = (action: ManualAction) => {
+		dispatch({ type: 'manual', action });
+	};
+	const matches = (userId: string, selector: string) => playerMatches(state, userId, selector);
+	const award: Award = (userId, points = 1) => {
+		const name = players.find((p) => p.userId === userId)?.name ?? 'Someone';
+		dispatch({
+			type: 'award',
+			subject: { player: userId },
+			points,
+			label: `${points > 0 ? '+' : ''}${points} ${name}`,
+		});
+	};
+	const targeted = prompt ? players.filter((p) => isTargeted(prompt, p.userId, matches)) : [];
 	return (
 		<section className="stack-lg panel">
 			<div className="row">
@@ -56,12 +75,14 @@ export function ManualPanel({
 					{lastUndo ? `Undo ${lastUndo.label}` : 'Undo'}
 				</button>
 			</div>
-			{state.prompt && (
+			{prompt && (
 				<NowShowing
-					prompt={state.prompt}
+					prompt={prompt}
 					players={players}
+					targeted={targeted}
 					drafts={drafts}
-					dispatch={dispatch}
+					dispatch={manual}
+					award={award}
 					onEdit={(promptId) => {
 						setEditing({ token: Date.now(), promptId });
 					}}
@@ -70,16 +91,26 @@ export function ManualPanel({
 			<Composer
 				key={editing?.token ?? 'new'}
 				players={players}
-				current={state.prompt}
+				current={prompt}
+				currentTargeted={targeted}
 				editing={editingPrompt}
 				drafts={drafts}
-				dispatch={dispatch}
+				matches={matches}
+				dispatch={manual}
 				onStopEditing={() => {
 					setEditing(null);
 				}}
 			/>
 		</section>
 	);
+}
+
+/** How the panel describes who a prompt is shown to. */
+function describeTargets(targets: Targets, targeted: readonly PanelPlayer[]): string {
+	if (targets === 'all') return 'everyone';
+	const names = targeted.length > 0 ? targeted.map((p) => p.name).join(', ') : 'nobody yet';
+	if ('selector' in targets) return `${targets.selector} (${names})`;
+	return names;
 }
 
 // ---------------------------------------------------------------------------
@@ -89,27 +120,21 @@ export function ManualPanel({
 function NowShowing({
 	prompt,
 	players,
+	targeted,
 	drafts,
 	dispatch,
+	award,
 	onEdit,
 }: {
 	prompt: Prompt;
 	players: readonly PanelPlayer[];
+	targeted: readonly PanelPlayer[];
 	drafts: ReadonlyMap<string, DraftStatus>;
 	dispatch: (action: ManualAction) => void;
+	award: Award;
 	onEdit: (promptId: number) => void;
 }) {
 	const nameOf = (id: string) => players.find((p) => p.userId === id)?.name ?? 'Someone';
-	const targeted =
-		prompt.targets === 'all' ? players : players.filter((p) => prompt.targets.includes(p.userId));
-	const award = (userId: string, points = 1) => {
-		dispatch({
-			type: 'award',
-			userId,
-			points,
-			label: `${points > 0 ? '+' : ''}${points} ${nameOf(userId)}`,
-		});
-	};
 	const { widget } = prompt;
 
 	return (
@@ -118,10 +143,7 @@ function NowShowing({
 				<p>
 					<span className="muted">Showing </span>
 					<strong>{describe(widget)}</strong>
-					<span className="muted">
-						{' '}
-						to {prompt.targets === 'all' ? 'everyone' : targeted.map((p) => p.name).join(', ')}
-					</span>
+					<span className="muted"> to {describeTargets(prompt.targets, targeted)}</span>
 				</p>
 			</div>
 
@@ -248,7 +270,7 @@ function BuzzResults({
 }: {
 	prompt: Prompt;
 	nameOf: (id: string) => string;
-	award: (userId: string, points?: number) => void;
+	award: Award;
 	dispatch: (action: ManualAction) => void;
 }) {
 	const { buzz } = prompt;
@@ -337,15 +359,14 @@ function describe(widget: WidgetSpec): string {
 /** Players who would lose text they've typed but not sent if the prompt were replaced. */
 function playersWithUnsentText(
 	prompt: Prompt | null,
+	targeted: readonly PanelPlayer[],
 	drafts: ReadonlyMap<string, DraftStatus>,
-	players: readonly PanelPlayer[],
 ): PanelPlayer[] {
 	if (prompt?.widget.kind !== 'text-input' || prompt.locked) return [];
-	return players.filter((p) => {
-		const targeted = prompt.targets === 'all' || prompt.targets.includes(p.userId);
-		return targeted && drafts.get(p.userId)?.unsent === true;
-	});
+	return targeted.filter((p) => drafts.get(p.userId)?.unsent === true);
 }
+
+type TargetMode = 'all' | 'players' | 'selector';
 
 interface ComposerFields {
 	kind: WidgetKind;
@@ -355,8 +376,9 @@ interface ComposerFields {
 	color: Color;
 	pattern: 'solid' | 'pulse' | 'strobe';
 	maxLength: number;
-	everyone: boolean;
+	targetMode: TargetMode;
 	chosen: readonly string[];
+	selector: string;
 }
 
 const BLANK: ComposerFields = {
@@ -367,17 +389,42 @@ const BLANK: ComposerFields = {
 	color: 'blue',
 	pattern: 'solid',
 	maxLength: 140,
-	everyone: true,
+	targetMode: 'all',
 	chosen: [],
+	selector: '',
 };
+
+function targetFieldsFrom(
+	targets: Targets,
+): Pick<ComposerFields, 'targetMode' | 'chosen' | 'selector'> {
+	if (targets === 'all') return { targetMode: 'all', chosen: [], selector: '' };
+	if ('selector' in targets)
+		return { targetMode: 'selector', chosen: [], selector: targets.selector };
+	return { targetMode: 'players', chosen: targets, selector: '' };
+}
+
+/** The targets the composer's fields describe, or an error to show instead. */
+function targetsFrom(f: ComposerFields): { targets: Targets } | { error: string | null } {
+	switch (f.targetMode) {
+		case 'all':
+			return { targets: 'all' };
+		case 'players':
+			return f.chosen.length > 0 ? { targets: f.chosen } : { error: null };
+		case 'selector': {
+			const selector = f.selector.trim();
+			if (!selector) return { error: null };
+			const error = selectorError(selector);
+			return error ? { error } : { targets: { selector } };
+		}
+		default:
+			return assertNever(f.targetMode);
+	}
+}
 
 /** Composer fields that recreate what a prompt is showing. */
 function fieldsFrom(prompt: Prompt): ComposerFields {
 	const w = prompt.widget;
-	const targets = {
-		everyone: prompt.targets === 'all',
-		chosen: prompt.targets === 'all' ? [] : prompt.targets,
-	};
+	const targets = targetFieldsFrom(prompt.targets);
 	switch (w.kind) {
 		case 'buzzer':
 			return { ...BLANK, ...targets, kind: w.kind, prompt: w.label ?? '' };
@@ -437,14 +484,20 @@ function buildWidget(f: ComposerFields): WidgetSpec | null {
 function Composer({
 	players,
 	current,
+	currentTargeted,
 	editing,
 	drafts,
+	matches,
 	dispatch,
 	onStopEditing,
 }: {
 	players: readonly PanelPlayer[];
 	/** What's showing now, if anything. */
 	current: Prompt | null;
+	/** Players the current prompt is shown to. */
+	currentTargeted: readonly PanelPlayer[];
+	/** Whether a player matches a tag selector. */
+	matches: (userId: string, selector: string) => boolean;
 	/** Set when the host chose to edit what's showing. */
 	editing: Prompt | null;
 	drafts: ReadonlyMap<string, DraftStatus>;
@@ -461,24 +514,29 @@ function Composer({
 		setConfirming(null);
 	};
 
-	const { kind, everyone, chosen } = fields;
+	const { kind, targetMode, chosen } = fields;
 	const widget = buildWidget(fields);
-	const targets = everyone ? ('all' as const) : chosen;
-	const canSend = widget !== null && (everyone || chosen.length > 0);
+	const resolved = targetsFrom(fields);
+	const targets = 'targets' in resolved ? resolved.targets : null;
+	const selectorMatches =
+		targets && targets !== 'all' && 'selector' in targets
+			? players.filter((p) => matches(p.userId, targets.selector))
+			: null;
+	const canSend = widget !== null && targets !== null;
 	// Updating keeps answers and drafts, so it's only offered for the same kind of widget.
 	const canUpdate = canSend && current?.widget.kind === kind;
 	const label = KIND_LABELS[kind].toLowerCase();
 
 	function update() {
-		if (!widget || !canUpdate) return;
+		if (!widget || !targets || !canUpdate) return;
 		dispatch({ type: 'update', widget, targets });
 		setConfirming(null);
 		onStopEditing();
 	}
 
 	function showNew(confirmed: boolean) {
-		if (!widget || !canSend) return;
-		const atRisk = playersWithUnsentText(current, drafts, players);
+		if (!widget || !targets) return;
+		const atRisk = playersWithUnsentText(current, currentTargeted, drafts);
 		if (atRisk.length > 0 && !confirmed) {
 			setConfirming(atRisk);
 			return;
@@ -609,17 +667,29 @@ function Composer({
 
 			<fieldset className="targets">
 				<legend>Show to</legend>
-				<label className="check">
-					<input
-						type="checkbox"
-						checked={everyone}
-						onChange={(e) => {
-							set({ everyone: e.target.checked });
-						}}
-					/>
-					Everyone
-				</label>
-				{!everyone && (
+				<div className="tabs" role="radiogroup" aria-label="Show to">
+					{(
+						[
+							['all', 'Everyone'],
+							['players', 'Choose players'],
+							['selector', 'Tags'],
+						] as const
+					).map(([mode, text]) => (
+						<button
+							key={mode}
+							type="button"
+							role="radio"
+							aria-checked={targetMode === mode}
+							className="tab"
+							onClick={() => {
+								set({ targetMode: mode });
+							}}
+						>
+							{text}
+						</button>
+					))}
+				</div>
+				{targetMode === 'players' && (
 					<div className="chips">
 						{players.map((p) => (
 							<button
@@ -640,6 +710,29 @@ function Composer({
 							</button>
 						))}
 					</div>
+				)}
+				{targetMode === 'selector' && (
+					<>
+						<label htmlFor="composer-selector">Tag selector</label>
+						<input
+							id="composer-selector"
+							value={fields.selector}
+							maxLength={200}
+							placeholder="team::red | captain"
+							aria-invalid={'error' in resolved && resolved.error !== null}
+							aria-describedby="composer-selector-hint"
+							onChange={(e) => {
+								set({ selector: e.target.value });
+							}}
+						/>
+						<p id="composer-selector-hint" className="muted small">
+							{'error' in resolved && resolved.error
+								? resolved.error
+								: selectorMatches
+									? `Matches ${selectorMatches.length > 0 ? selectorMatches.map((p) => p.name).join(', ') : 'nobody yet'}`
+									: 'Combine tags with & (and), | (or), ! (not) and parentheses.'}
+						</p>
+					</>
 				)}
 			</fieldset>
 

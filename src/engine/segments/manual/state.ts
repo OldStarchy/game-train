@@ -3,8 +3,9 @@ import type { WidgetSpec } from '../../../protocol/widgetSchemas';
 
 /**
  * Manual mode: the host's improvisation toolkit. The host pushes any widget
- * to everyone or chosen players, collects their responses, judges buzzers
- * and keeps score. Every automated segment type builds on these pieces.
+ * to everyone, chosen players or a selector, collects responses and judges
+ * buzzers. Scores, tags and undo belong to the game (`engine/game`), which
+ * runs this as a round type.
  */
 
 export interface ManualSettings {
@@ -45,11 +46,14 @@ export interface BuzzState {
 
 export type Response = { kind: 'text'; value: string } | { kind: 'choice'; index: number };
 
+/** Who a prompt is for: every member, listed players, or a tag selector. */
+export type Targets = 'all' | readonly UserId[] | { selector: string };
+
 export interface Prompt {
 	id: number;
 	widget: WidgetSpec;
 	/** Who sees it. */
-	targets: 'all' | readonly UserId[];
+	targets: Targets;
 	openedAt: number;
 	/** No more responses accepted. */
 	locked: boolean;
@@ -57,28 +61,17 @@ export interface Prompt {
 	buzz: BuzzState;
 }
 
-/** What one undo step restores. Undo reverts host actions, never players' answers. */
-export type UndoEntry =
-	| { label: string; restore: 'scores'; scores: Readonly<Record<UserId, number>> }
-	| { label: string; restore: 'prompt'; prompt: Prompt | null };
-
 export interface ManualState {
 	settings: ManualSettings;
 	nextPromptId: number;
 	prompt: Prompt | null;
-	scores: Readonly<Record<UserId, number>>;
-	undo: readonly UndoEntry[];
 }
-
-export const MAX_UNDO = 50;
 
 export function initialManualState(settings: Partial<ManualSettings> = {}): ManualState {
 	return {
 		settings: { ...DEFAULT_SETTINGS, ...settings },
 		nextPromptId: 1,
 		prompt: null,
-		scores: {},
-		undo: [],
 	};
 }
 
@@ -86,6 +79,12 @@ export function emptyBuzz(excluded: readonly UserId[] = []): BuzzState {
 	return { presses: [], judgeAt: null, winner: null, excluded };
 }
 
-export function isTargeted(prompt: Prompt, userId: UserId): boolean {
-	return prompt.targets === 'all' || prompt.targets.includes(userId);
+/** Resolves a tag selector for a player; supplied by the game. */
+export type SelectorMatcher = (userId: UserId, selector: string) => boolean;
+
+export function isTargeted(prompt: Prompt, userId: UserId, matches: SelectorMatcher): boolean {
+	const { targets } = prompt;
+	if (targets === 'all') return true;
+	if ('selector' in targets) return matches(userId, targets.selector);
+	return targets.includes(userId);
 }

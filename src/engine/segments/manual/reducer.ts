@@ -6,38 +6,66 @@ import {
 	emptyBuzz,
 	isTargeted,
 	type BuzzPress,
-	MAX_UNDO,
 	type ManualSettings,
 	type ManualState,
 	type Prompt,
-	type UndoEntry,
+	type SelectorMatcher,
+	type Targets,
 } from './state';
+
+/** Manual mode needs the game to resolve tag selectors. */
+export interface ManualContext extends ReducerContext {
+	matches: SelectorMatcher;
+}
 
 export type ManualAction =
 	// Host actions
-	| { type: 'push'; widget: WidgetSpec; targets: 'all' | readonly UserId[] }
+	| { type: 'push'; widget: WidgetSpec; targets: Targets }
 	/**
 	 * Change what's showing (e.g. fix a typo) without starting a new prompt:
 	 * answers, drafts on players' devices and buzzes are kept. Must be the same
 	 * widget kind.
 	 */
-	| { type: 'update'; widget: WidgetSpec; targets: 'all' | readonly UserId[] }
+	| { type: 'update'; widget: WidgetSpec; targets: Targets }
 	| { type: 'clear' }
 	| { type: 'lock' }
 	/** Clear buzzes and re-open; the current winner (if any) is kept out. */
 	| { type: 'rearm' }
-	| { type: 'award'; userId: UserId; points: number; label?: string }
-	| { type: 'set-score'; userId: UserId; score: number }
 	| { type: 'settings'; settings: Partial<ManualSettings> }
-	| { type: 'undo' }
 	// From devices and the clock
 	| { type: 'input'; from: UserId; promptId: number; input: WidgetInput; receivedAt: number }
 	| { type: 'tick' };
 
+/**
+ * The undo label for a host action that changes what's showing, or null for
+ * actions that aren't undone (player input, ticks, settings). The game keeps
+ * the undo stack.
+ */
+export function manualUndoLabel(action: ManualAction): string | null {
+	switch (action.type) {
+		case 'push':
+			return `show ${action.widget.kind}`;
+		case 'update':
+			return `edit ${action.widget.kind}`;
+		case 'clear':
+			return 'clear screen';
+		case 'lock':
+			return 'lock answers';
+		case 'rearm':
+			return 're-arm buzzers';
+		case 'settings':
+		case 'input':
+		case 'tick':
+			return null;
+		default:
+			return assertNever(action);
+	}
+}
+
 export function reduceManual(
 	state: ManualState,
 	action: ManualAction,
-	ctx: ReducerContext,
+	ctx: ManualContext,
 ): ReducerResult<ManualState> {
 	switch (action.type) {
 		case 'push': {
@@ -50,17 +78,7 @@ export function reduceManual(
 				responses: {},
 				buzz: emptyBuzz(),
 			};
-			return {
-				state: {
-					...withUndo(state, {
-						label: `show ${action.widget.kind}`,
-						restore: 'prompt',
-						prompt: state.prompt,
-					}),
-					nextPromptId: state.nextPromptId + 1,
-					prompt,
-				},
-			};
+			return { state: { ...state, nextPromptId: state.nextPromptId + 1, prompt } };
 		}
 
 		case 'update': {
@@ -68,7 +86,7 @@ export function reduceManual(
 			if (!prompt || prompt.widget.kind !== action.widget.kind) return { state };
 			return {
 				state: {
-					...withUndo(state, { label: `edit ${action.widget.kind}`, restore: 'prompt', prompt }),
+					...state,
 					prompt: {
 						...prompt,
 						widget: action.widget,
@@ -81,21 +99,11 @@ export function reduceManual(
 
 		case 'clear':
 			if (!state.prompt) return { state };
-			return {
-				state: {
-					...withUndo(state, { label: 'clear screen', restore: 'prompt', prompt: state.prompt }),
-					prompt: null,
-				},
-			};
+			return { state: { ...state, prompt: null } };
 
 		case 'lock':
 			if (!state.prompt || state.prompt.locked) return { state };
-			return {
-				state: {
-					...withUndo(state, { label: 'lock answers', restore: 'prompt', prompt: state.prompt }),
-					prompt: { ...state.prompt, locked: true },
-				},
-			};
+			return { state: { ...state, prompt: { ...state.prompt, locked: true } } };
 
 		case 'rearm': {
 			const prompt = state.prompt;
@@ -104,55 +112,12 @@ export function reduceManual(
 				? [...prompt.buzz.excluded, prompt.buzz.winner]
 				: prompt.buzz.excluded;
 			return {
-				state: {
-					...withUndo(state, { label: 're-arm buzzers', restore: 'prompt', prompt }),
-					prompt: { ...prompt, locked: false, buzz: emptyBuzz(excluded) },
-				},
+				state: { ...state, prompt: { ...prompt, locked: false, buzz: emptyBuzz(excluded) } },
 			};
 		}
-
-		case 'award': {
-			if (action.points === 0) return { state };
-			const sign = action.points > 0 ? '+' : '';
-			return {
-				state: {
-					...withUndo(state, {
-						label: action.label ?? `${sign}${action.points}`,
-						restore: 'scores',
-						scores: state.scores,
-					}),
-					scores: {
-						...state.scores,
-						[action.userId]: (state.scores[action.userId] ?? 0) + action.points,
-					},
-				},
-			};
-		}
-
-		case 'set-score':
-			return {
-				state: {
-					...withUndo(state, { label: 'set score', restore: 'scores', scores: state.scores }),
-					scores: { ...state.scores, [action.userId]: action.score },
-				},
-			};
 
 		case 'settings':
 			return { state: { ...state, settings: { ...state.settings, ...action.settings } } };
-
-		case 'undo': {
-			const entry = state.undo.at(-1);
-			if (!entry) return { state };
-			const undo = state.undo.slice(0, -1);
-			switch (entry.restore) {
-				case 'scores':
-					return { state: { ...state, undo, scores: entry.scores } };
-				case 'prompt':
-					return { state: { ...state, undo, prompt: entry.prompt } };
-				default:
-					return assertNever(entry);
-			}
-		}
 
 		case 'input':
 			return applyInput(state, action, ctx);
@@ -165,7 +130,6 @@ export function reduceManual(
 	}
 }
 
-/** Keep the answers that are still valid for an edited widget. */
 function compatibleResponses(
 	widget: WidgetSpec,
 	responses: Prompt['responses'],
@@ -181,19 +145,15 @@ function compatibleResponses(
 	return kept;
 }
 
-function withUndo(state: ManualState, entry: UndoEntry): ManualState {
-	return { ...state, undo: [...state.undo, entry].slice(-MAX_UNDO) };
-}
-
 function applyInput(
 	state: ManualState,
 	action: Extract<ManualAction, { type: 'input' }>,
-	ctx: ReducerContext,
+	ctx: ManualContext,
 ): ReducerResult<ManualState> {
 	const prompt = state.prompt;
 	// Stale prompts, locked prompts and players who weren't asked are ignored.
 	if (!prompt || prompt.id !== action.promptId || prompt.locked) return { state };
-	if (!isTargeted(prompt, action.from)) return { state };
+	if (!isTargeted(prompt, action.from, ctx.matches)) return { state };
 
 	const { input } = action;
 	switch (input.kind) {

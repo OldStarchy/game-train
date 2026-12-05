@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState, type SubmitEvent } from 'react';
 import { assertNever } from '../lib/assertNever';
-import type { View } from '../protocol/messages';
+import type { PromptBlock } from '../protocol/messages';
 import type { WidgetInput } from '../protocol/widgetSchemas';
-
-type WidgetScreen = Extract<View, { screen: 'widget' }>;
 
 /** What a widget can send back. Buzz timestamps are added by the session. */
 export type WidgetEmit = (input: Exclude<WidgetInput, { kind: 'buzz' }> | { kind: 'buzz' }) => void;
@@ -23,7 +21,7 @@ export function WidgetView({
 	emit,
 	reportTyping,
 }: {
-	view: WidgetScreen;
+	view: PromptBlock;
 	emit: WidgetEmit;
 	reportTyping?: (status: TypingStatus) => void;
 }) {

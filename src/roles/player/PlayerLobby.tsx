@@ -6,6 +6,7 @@ import { DeviceSession, type DeviceSnapshot } from '../../session/deviceSession'
 import { SessionStore } from '../../session/sessionStore';
 import { useServices } from '../../app/services';
 import { useWakeLock } from '../../app/hooks/useWakeLock';
+import { InfoBlockView } from '../../widgets/InfoBlockView';
 import { WidgetView } from '../../widgets/WidgetView';
 import { Roster } from '../shared/Roster';
 import { ConnectionBanner } from '../shared/messages';
@@ -53,19 +54,31 @@ export function PlayerLobby({
 
 	const ended = snap.room?.status === 'ended';
 	const view = snap.view;
+	const blocks = !ended && view?.screen === 'layout' ? view.blocks : [];
+	const infoBlocks = blocks.flatMap((b) => (b.kind === 'info' ? [b] : []));
+	const prompt = blocks.find((b) => b.kind === 'prompt');
+	const infoCards = infoBlocks.length > 0 && (
+		<div className="info-cards">
+			{infoBlocks.map((b) => (
+				<InfoBlockView key={b.id} block={b} />
+			))}
+		</div>
+	);
 
-	// While the host is showing something, it takes over the whole screen.
-	if (!ended && view?.screen === 'widget') {
+	// While the host is asking something, it takes over the screen, under the
+	// standing info cards.
+	if (prompt) {
 		return (
 			<main className="widget-screen">
 				<ConnectionBanner state={snap.link} />
+				{infoCards || <div />}
 				<WidgetView
-					view={view}
+					view={prompt}
 					emit={(input) => {
-						store.current?.sendInput(view.promptId, input);
+						store.current?.sendInput(prompt.promptId, input);
 					}}
 					reportTyping={(status) => {
-						store.current?.sendTyping(view.promptId, status);
+						store.current?.sendTyping(prompt.promptId, status);
 					}}
 				/>
 			</main>
@@ -79,6 +92,7 @@ export function PlayerLobby({
 				<p className="muted">{snap.room?.name ?? 'Game'}</p>
 				<h1>{ended ? 'Game over' : "You're in!"}</h1>
 			</header>
+			{infoCards}
 			<p className="lead">
 				{ended
 					? 'The host has ended this game.'

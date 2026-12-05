@@ -1,20 +1,28 @@
 import { assertNever } from '../../../lib/assertNever';
-import type { View } from '../../../protocol/messages';
+import type { PromptBlock } from '../../../protocol/messages';
 import type { UserId } from '../../../protocol/topics';
 import type { WidgetState } from '../../../protocol/widgetSchemas';
-import { isTargeted, type BuzzState, type ManualState, type Prompt } from './state';
-
-const WAITING: View = { screen: 'lobby', message: 'Waiting for the host…' };
+import {
+	isTargeted,
+	type BuzzState,
+	type ManualState,
+	type Prompt,
+	type SelectorMatcher,
+} from './state';
 
 /**
- * What one device should show. Contains only that device's own response and
- * buzz result, never anyone else's.
+ * The prompt block one device should show, or null if it isn't being asked
+ * anything. Contains only that device's own response and buzz result.
  */
-export function manualViewFor(state: ManualState, userId: UserId): View {
+export function manualPromptBlock(
+	state: ManualState,
+	userId: UserId,
+	matches: SelectorMatcher,
+): PromptBlock | null {
 	const prompt = state.prompt;
-	if (!prompt || !isTargeted(prompt, userId)) return WAITING;
+	if (!prompt || !isTargeted(prompt, userId, matches)) return null;
 	return {
-		screen: 'widget',
+		kind: 'prompt',
 		promptId: prompt.id,
 		widget: prompt.widget,
 		state: widgetStateFor(prompt, userId),

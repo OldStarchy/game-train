@@ -365,29 +365,51 @@ by wizards, the AI assistant or an editor, and validated like any other
 programme content. Written out informally:
 
 ```
-select .name, .score from players where team::* order by .score desc
-select .name, .score, count(members) from tags team::*
+select .name, .score from players with team::* order by .score desc
+select .value, .score from tags matching team::* order by .score desc
+select top 1 .value from viewer-tags matching team::*   ("you're on team red")
+select .name from viewer-tags with !team::*              ("you are: traitor")
 select .name, .score from players group by team::*      (one section per team)
 ```
 
-As data, the first is roughly:
+As data, the first is:
 
 ```json
 {
   "from": "players",
-  "where": "team::*",
+  "with": "team::*",
   "select": ["name", "score"],
   "orderBy": [{ "key": "score", "dir": "desc" }]
 }
 ```
 
-- `from` is `players` (one row per player: name, id, data keys) or a tag
-  pattern (one row per matching tag: name, data keys, members).
-- `where` is a selector; `groupBy` takes a scope (`team::*`) and makes one
-  section per tag, with aggregates (`count`, `sum`, `min`, `max`, `avg`) over
-  each section. "A team's total of its members' points" is a query, not a
-  scoring mode.
-- `orderBy` and `limit` as usual.
+- `from` is `players` (one row per player: `name`, `id`, data keys), `tags`
+  (one row per tag: `name`, `scope`, `value`, data keys) or `viewer-tags`
+  (the viewing device's own effective tags that it may see; for "you're on
+  team red" cards).
+- `matching` takes a tag pattern and filters **tags by their name**: `tags
+matching team::*` is the teams themselves. It applies to tag sources only.
+- `with` takes a selector and filters **subjects by the tags they carry**: a
+  player's effective tags, or for a tag row, the tag itself plus the tags on
+  it. `players with team::*` is everyone on a team; `tags with attacking` is
+  the teams that are attacking. The two are separate because "tags that are
+  teams" and "tags that carry a team tag" are different questions.
+- `orderBy` (nulls last in either direction) and `limit` as usual.
+- Later: `groupBy` takes a scope (`team::*`) and makes one section per tag,
+  with aggregates (`count`, `sum`, `min`, `max`, `avg`) over each section. "A
+  team's total of its members' points" is a query, not a scoring mode.
+
+An info widget is a query plus how to show it: a `title`, optional column
+`headings`, and optionally a `template` that renders the first row as one
+line ("You're on team {value}"); otherwise one column renders as a list and
+several as a table. A widget with no rows for a viewer isn't shown to them.
+
+**Layouts.** A device's view is a **layout**: a short list of blocks, the
+game's standing info widgets (which rarely change) followed by the current
+prompt if that device is being asked something. The default layout has the
+viewer's team, their other visible tags, and team scores. Each block is
+computed per device; the whole layout is re-sent only when that device's
+result changes.
 
 The host evaluates each info widget **per device**, as the viewer: tags that
 device can't see behave as if they don't exist (so "players with `traitor`"
@@ -599,6 +621,11 @@ The authoritative list is `layers` in `eslint.config.js`.
    assignment procedures; round templates, schedule, setup/teardown and the
    host's "next" flow. Manual mode gains tag, team and selector controls.
    First preset: the category board ("Old West for $200").
+   Done so far: game-level state (saved state v2; v1 saves are migrated,
+   scores becoming game data), tags with visibility and scopes, selectors
+   (manual mode can target `team::red & !captain`), game data, info widgets
+   with `matching`/`with` queries, layouts, and host controls for teams, team
+   points and tags.
 5. **Presets and wizards:** buzzer quiz, Noise Boys, prompt-and-vote;
    programme save/share; screen and audience roles; parties and host
    handover; Twitch sign-in.
@@ -653,3 +680,6 @@ The authoritative list is `layers` in `eslint.config.js`.
 | 2026-12-06 | Info widgets are driven by queries stored as structured data (from, where, select, groupBy, orderBy, limit), evaluated per device as that viewer; a text syntax is optional sugar.                                          |
 | 2026-12-06 | Game data has no visibility of its own: info widgets choose what to show, secret tags are hidden per viewer, and programmes can mark keys private (host-only).                                                              |
 | 2026-12-06 | Game data and query results stay in host engine state and are pushed per device over private topics; no per-update database writes and no RLS for game data. The host snapshot is host-only.                                |
+| 2026-12-06 | Queries distinguish `matching` (filter tags by name, for tag sources) from `with` (filter subjects by the tags they carry). `viewer-tags` lists the viewing device's own visible tags.                                      |
+| 2026-12-06 | A device's view is a layout: standing info blocks plus the current prompt (protocol v4). Info widgets have a title, headings and an optional one-line template.                                                             |
+| 2026-12-06 | Scores, tags and undo live in game-level state, not in manual mode; saved state is versioned (v2) and older saves are migrated. Undo covers host actions of every kind, never players' input.                               |

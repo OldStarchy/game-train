@@ -321,9 +321,14 @@ textarea {
 
 .widget-screen {
 	min-height: 100dvh;
-	display: grid;
-	grid-template-rows: auto 1fr;
+	display: flex;
+	flex-direction: column;
+	gap: 1rem;
 	padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom));
+}
+
+.widget-screen > .widget {
+	flex: 1;
 }
 
 .widget {
@@ -586,6 +591,26 @@ button.small {
 	color: var(--accent-fg);
 }
 
+ul.chips,
+.teams,
+.tag-players {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.teams {
+	display: grid;
+	gap: 0.6rem;
+	grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+}
+
+.chip.static {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.25rem;
+}
+
 .results {
 	list-style: none;
 	margin: 0;
@@ -678,4 +703,58 @@ button.small {
 	border-radius: var(--radius);
 	border: 1px solid var(--danger);
 	background: var(--surface-2);
+}
+
+/* Info widgets */
+
+.info-cards {
+	display: grid;
+	gap: 0.5rem;
+	width: 100%;
+	max-width: 32rem;
+	margin: 0 auto;
+}
+
+.info-card {
+	padding: 0.6rem 0.9rem;
+	border-radius: var(--radius);
+	background: var(--surface);
+	border-left: 4px solid var(--accent);
+}
+
+.info-title {
+	color: var(--muted);
+	font-size: 0.9rem;
+}
+
+.info-line {
+	font-size: 1.15rem;
+	font-weight: 600;
+}
+
+.info-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.4rem;
+	font-weight: 600;
+}
+
+.info-table {
+	width: 100%;
+	border-collapse: collapse;
+}
+
+.info-table th {
+	text-align: left;
+	color: var(--muted);
+	font-weight: 500;
+	text-transform: capitalize;
+}
+
+.info-table td,
+.info-table th {
+	padding: 0.2rem 0.4rem;
 }

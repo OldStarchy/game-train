@@ -1,0 +1,88 @@
+import type { UserId } from '../../protocol/topics';
+import { initialManualState, type ManualState, type Prompt } from '../segments/manual';
+import type { InfoWidget } from './query';
+import { EMPTY_GRAPH, type TagDefinition, type TagGraph, type TagName } from './tags';
+
+/** A small display value. */
+export type DataValue = string | number | boolean | null;
+
+/** Whose data an entry is: a player, a tag, or the game itself. */
+export type Subject = { player: UserId } | { tag: TagName } | 'game';
+
+export function subjectKey(subject: Subject): string {
+	if (subject === 'game') return 'game';
+	return 'player' in subject ? `player:${subject.player}` : `tag:${subject.tag}`;
+}
+
+/** Game data (docs/design.md): key–value entries per subject. Scores are `score`. */
+export type GameData = Readonly<Record<string, Readonly<Record<string, DataValue>>>>;
+
+/** What one undo step restores. Undo reverts host actions, never players' answers. */
+export type UndoEntry =
+	| { label: string; restore: 'prompt'; prompt: Prompt | null }
+	| { label: string; restore: 'data'; data: GameData }
+	| {
+			label: string;
+			restore: 'tags';
+			tags: TagGraph;
+			tagNames: readonly TagName[];
+			tagDefs: Readonly<Record<string, TagDefinition>>;
+	  };
+
+export interface GameState {
+	tags: TagGraph;
+	/** Tags the host has created, in creation order (for listing, even with no holders). */
+	tagNames: readonly TagName[];
+	/** Rules per tag or scope pattern (`team::*`). */
+	tagDefs: Readonly<Record<string, TagDefinition>>;
+	data: GameData;
+	/** Data keys only the host may see. */
+	privateKeys: readonly string[];
+	/** Standing info widgets shown to players: the layout. */
+	layout: readonly InfoWidget[];
+	/** The current round type. Only manual mode exists so far. */
+	manual: ManualState;
+	undo: readonly UndoEntry[];
+}
+
+export const MAX_UNDO = 50;
+
+/** "You're on team red": the viewer's own team, if they can see it. */
+export const TEAM_CARD: InfoWidget = {
+	id: 'your-team',
+	template: "You're on team {value}",
+	query: { from: 'viewer-tags', matching: 'team::*', select: ['value'], limit: 1 },
+};
+
+/** Any other tags the viewer may know they hold ("You are: traitor"). */
+export const TAGS_CARD: InfoWidget = {
+	id: 'your-tags',
+	title: 'You are',
+	query: { from: 'viewer-tags', with: '!team::*', select: ['name'] },
+};
+
+/** Team scores, highest first. */
+export const TEAM_SCORES_CARD: InfoWidget = {
+	id: 'team-scores',
+	title: 'Teams',
+	headings: ['Team', 'Points'],
+	query: {
+		from: 'tags',
+		matching: 'team::*',
+		select: ['value', 'score'],
+		orderBy: [{ key: 'score', dir: 'desc' }],
+	},
+};
+
+export function initialGameState(): GameState {
+	return {
+		tags: EMPTY_GRAPH,
+		tagNames: [],
+		tagDefs: {},
+		data: {},
+		privateKeys: [],
+		layout: [TEAM_CARD, TAGS_CARD, TEAM_SCORES_CARD],
+		manual: initialManualState(),
+		undo: [],
+	};
+}
