@@ -528,6 +528,10 @@ function buzzDetail(r: BuzzRank): string {
 	return behind;
 }
 
+function clip(text: string, max: number): string {
+	return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+}
+
 function describe(widget: WidgetSpec): string {
 	switch (widget.kind) {
 		case 'buzzer':
@@ -537,7 +541,7 @@ function describe(widget: WidgetSpec): string {
 		case 'choice':
 			return `choice: “${widget.prompt}”`;
 		case 'text':
-			return widget.title ? `message: “${widget.title}”` : 'message';
+			return `message: “${widget.title ?? clip(widget.body, 40)}”`;
 		case 'flash':
 			return `${widget.color} ${widget.pattern === 'solid' ? 'screen' : widget.pattern}`;
 		default:
