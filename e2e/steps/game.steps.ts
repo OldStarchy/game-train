@@ -195,7 +195,7 @@ When('the host makes teams {string}', async ({ game }, names: string) => {
 });
 
 When('the host puts {string} on team {string}', async ({ game }, name: string, team: string) => {
-	await game.host.getByLabel(`Team for ${name}`).selectOption({ label: team });
+	await game.host.getByLabel(`team for ${name}`, { exact: true }).selectOption({ label: team });
 });
 
 Then('{string} sees {string}', async ({ game }, name: string, text: string) => {
@@ -216,7 +216,7 @@ Then('{string} has no buzzer', async ({ game }, name: string) => {
 });
 
 When('the host gives team {string} a point', async ({ game }, team: string) => {
-	await game.host.getByRole('button', { name: `Give a point to team ${team}` }).click();
+	await game.host.getByRole('button', { name: `Add 1 to Points of team::${team}` }).click();
 });
 
 Then(
@@ -296,3 +296,21 @@ When('the host adds a buzzer for {string} to the next scene', async ({ game }, n
 When('the host publishes the scene', async ({ game }) => {
 	await game.host.getByRole('button', { name: /^Publish scene/ }).click();
 });
+
+// --- Inspector -------------------------------------------------------------------------
+
+When(
+	'the host sets {string} of {string} to {string} in the inspector',
+	async ({ game }, key: string, subject: string, value: string) => {
+		const { host } = game;
+		const inspector = host.locator('details.inspector');
+		if (!(await inspector.evaluate((d: HTMLDetailsElement) => d.open))) {
+			await inspector.locator('summary').click();
+		}
+		await inspector.getByRole('tab', { name: 'Data' }).click();
+		await inspector.getByLabel('For', { exact: true }).selectOption({ label: subject });
+		await inspector.getByLabel('Key', { exact: true }).fill(key);
+		await inspector.getByLabel('Value', { exact: true }).fill(value);
+		await inspector.getByRole('button', { name: 'Add entry' }).click();
+	},
+);

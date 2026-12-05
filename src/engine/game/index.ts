@@ -1,7 +1,9 @@
+export { TEAM_CARDS, type AdminWidget, type CardField, type CardsWidget } from './admin';
 export { infoBlockFor, runQuery, type InfoWidget, type Query, type QueryContext } from './query';
 export { playerMatches, reduceGame, scoreOf, type GameAction } from './reducer';
 export { evaluateSelector, matchesSelector, parseSelector, selectorError } from './selector';
 export {
+	DataKeySchema,
 	initialGameState,
 	subjectKey,
 	TAGS_CARD,
@@ -18,7 +20,9 @@ export {
 	definitionFor,
 	effectiveTags,
 	HOST_VIEWER,
+	matchesPattern,
 	scopeOf,
+	tagSources,
 	TagNameSchema,
 	valueOf,
 	type TagDefinition,

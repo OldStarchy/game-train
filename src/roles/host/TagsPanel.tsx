@@ -1,15 +1,19 @@
 import { useState, type SubmitEvent } from 'react';
 import {
 	definitionFor,
+	matchesPattern,
 	scopeOf,
-	scoreOf,
+	subjectKey,
 	TagNameSchema,
 	valueOf,
+	type CardField,
+	type CardsWidget,
 	type GameAction,
 	type GameState,
 	type TagName,
 	type Visibility,
 } from '../../engine/game';
+import { assertNever } from '../../lib/assertNever';
 import type { PanelPlayer } from './ManualPanel';
 
 const TEAM_SCOPE = 'team';
@@ -23,7 +27,7 @@ const VISIBILITY_LABELS: Record<Visibility, string> = {
 
 const VISIBILITIES = Object.keys(VISIBILITY_LABELS) as readonly Visibility[];
 
-/** Teams and tags: who is on which team, team scores, and secret roles. */
+/** Tags: the game's admin widgets (team cards), who holds what, and new tags. */
 export function TagsPanel({
 	state,
 	dispatch,
@@ -33,135 +37,91 @@ export function TagsPanel({
 	dispatch: (action: GameAction) => void;
 	players: readonly PanelPlayer[];
 }) {
-	const teams = state.tagNames.filter((t) => scopeOf(t) === TEAM_SCOPE);
-	const others = state.tagNames.filter((t) => scopeOf(t) !== TEAM_SCOPE);
 	const holds = (userId: string, tag: TagName) =>
 		state.tags.players[userId]?.includes(tag) ?? false;
-	const teamOf = (userId: string) => teams.find((t) => holds(userId, t));
+	// Scoped tags (`team::red`) are picked one per scope; the rest are toggles.
+	const scopes = new Map<string, TagName[]>();
+	const unscoped: TagName[] = [];
+	for (const t of state.tagNames) {
+		const scope = scopeOf(t);
+		if (scope === null) unscoped.push(t);
+		else scopes.set(scope, [...(scopes.get(scope) ?? []), t]);
+	}
+	const hasTeams = scopes.has(TEAM_SCOPE);
 
 	return (
 		<section className="stack-lg panel" aria-labelledby="tags-heading">
 			<h2 id="tags-heading">Teams and tags</h2>
 
-			{teams.length === 0 ? (
-				<MakeTeams dispatch={dispatch} />
-			) : (
-				<ul className="teams">
-					{teams.map((team) => {
-						const name = valueOf(team);
-						const members = players.filter((p) => holds(p.userId, team));
-						const award = (points: number) => {
-							dispatch({
-								type: 'award',
-								subject: { tag: team },
-								points,
-								label: `${points > 0 ? '+' : ''}${points} team ${name}`,
-							});
-						};
-						return (
-							<li key={team} className="card stack">
-								<div className="row">
-									<strong>Team {name}</strong>
-									<span className="score-controls">
-										<button
-											type="button"
-											className="secondary small"
-											aria-label={`Take a point from team ${name}`}
-											onClick={() => {
-												award(-1);
-											}}
-										>
-											−
-										</button>
-										<span className="score" aria-label={`Team ${name} score`}>
-											{scoreOf(state, { tag: team })}
-										</span>
-										<button
-											type="button"
-											className="secondary small"
-											aria-label={`Give a point to team ${name}`}
-											onClick={() => {
-												award(1);
-											}}
-										>
-											+
-										</button>
-									</span>
-								</div>
-								<p className="muted small">
-									{members.length > 0 ? members.map((p) => p.name).join(', ') : 'No players yet'}
-								</p>
-								{others.length > 0 && (
-									<TagChips
-										label={`Tags on team ${name}`}
-										tags={others}
-										has={(t) => state.tags.tags[team]?.includes(t) ?? false}
-										toggle={(t, add) => {
-											dispatch({ type: 'tag', on: { tag: team }, tag: t, add });
-										}}
-									/>
-								)}
-							</li>
-						);
-					})}
-				</ul>
-			)}
+			{/* Card lists are the only admin widget so far; others will switch on `kind`. */}
+			{state.admin.map((widget) => (
+				<TagCards
+					key={widget.id}
+					widget={widget}
+					state={state}
+					dispatch={dispatch}
+					players={players}
+				/>
+			))}
 
-			{players.length > 0 && (teams.length > 0 || others.length > 0) && (
-				<ul className="stack tag-players">
-					{players.map((p) => {
-						const team = teamOf(p.userId);
-						return (
-							<li key={p.userId} className="stack">
-								<div className="row">
-									<span>
-										{p.avatar ? `${p.avatar} ` : ''}
-										{p.name}
-									</span>
-									{teams.length > 0 && (
+			{!hasTeams && <MakeTeams dispatch={dispatch} />}
+
+			{players.length > 0 && state.tagNames.length > 0 && (
+				<ul className="stack tag-players" aria-label="Players' tags">
+					{players.map((p) => (
+						<li key={p.userId} className="stack">
+							<div className="row">
+								<span>
+									{p.avatar ? `${p.avatar} ` : ''}
+									{p.name}
+								</span>
+								{[...scopes].map(([scope, tags]) => {
+									const current = tags.find((t) => holds(p.userId, t));
+									return (
 										<select
-											aria-label={`Team for ${p.name}`}
-											value={team ?? ''}
+											key={scope}
+											aria-label={`${scope} for ${p.name}`}
+											value={current ?? ''}
 											onChange={(e) => {
 												const next = e.target.value;
 												if (next) dispatch({ type: 'move-to', player: p.userId, tag: next });
-												else if (team)
+												else if (current)
 													dispatch({
 														type: 'tag',
 														on: { player: p.userId },
-														tag: team,
+														tag: current,
 														add: false,
 													});
 											}}
 										>
-											<option value="">No team</option>
-											{teams.map((t) => (
+											<option value="">No {scope}</option>
+											{tags.map((t) => (
 												<option key={t} value={t}>
 													{valueOf(t)}
 												</option>
 											))}
 										</select>
-									)}
-								</div>
-								{others.length > 0 && (
-									<TagChips
-										label={`Tags for ${p.name}`}
-										tags={others}
-										has={(t) => holds(p.userId, t)}
-										toggle={(t, add) => {
-											dispatch({ type: 'tag', on: { player: p.userId }, tag: t, add });
-										}}
-									/>
-								)}
-							</li>
-						);
-					})}
+									);
+								})}
+							</div>
+							{unscoped.length > 0 && (
+								<TagChips
+									label={`Tags for ${p.name}`}
+									tags={unscoped}
+									has={(t) => holds(p.userId, t)}
+									toggle={(t, add) => {
+										dispatch({ type: 'tag', on: { player: p.userId }, tag: t, add });
+									}}
+								/>
+							)}
+						</li>
+					))}
 				</ul>
 			)}
 
-			{others.length > 0 && (
+			{state.tagNames.length > 0 && (
 				<ul className="chips" aria-label="Tags">
-					{others.map((t) => (
+					{state.tagNames.map((t) => (
 						<li key={t} className="chip static">
 							{t}{' '}
 							<span className="muted small">
@@ -189,6 +149,133 @@ export function TagsPanel({
 			<NewTag existing={state.tagNames} dispatch={dispatch} />
 		</section>
 	);
+}
+
+/** One card per tag matching the widget's pattern, showing the fields it lists. */
+function TagCards({
+	widget,
+	state,
+	dispatch,
+	players,
+}: {
+	widget: CardsWidget;
+	state: GameState;
+	dispatch: (action: GameAction) => void;
+	players: readonly PanelPlayer[];
+}) {
+	const tags = state.tagNames.filter((t) => matchesPattern(t, widget.pattern));
+	if (tags.length === 0) return null;
+	// Toggleable tags: anything outside the cards' own scope.
+	const scope = scopeOf(tags[0] ?? '');
+	const others = state.tagNames.filter((t) => scope === null || scopeOf(t) !== scope);
+	return (
+		<section className="stack" aria-label={widget.title}>
+			<h3>{widget.title}</h3>
+			<ul className="tag-cards">
+				{tags.map((tag) => (
+					<li key={tag} className="card stack" aria-label={tag}>
+						<strong>{valueOf(tag)}</strong>
+						{widget.fields.map((field, i) => (
+							// Fields are positional in the widget's definition.
+							<CardFieldView
+								key={i}
+								field={field}
+								tag={tag}
+								others={others}
+								state={state}
+								dispatch={dispatch}
+								players={players}
+							/>
+						))}
+					</li>
+				))}
+			</ul>
+		</section>
+	);
+}
+
+function CardFieldView({
+	field,
+	tag,
+	others,
+	state,
+	dispatch,
+	players,
+}: {
+	field: CardField;
+	tag: TagName;
+	others: readonly TagName[];
+	state: GameState;
+	dispatch: (action: GameAction) => void;
+	players: readonly PanelPlayer[];
+}) {
+	switch (field.kind) {
+		case 'counter': {
+			const raw = state.data[subjectKey({ tag })]?.[field.key];
+			const value = typeof raw === 'number' ? raw : 0;
+			const change = (by: number) => {
+				dispatch({
+					type: 'set-data',
+					subject: { tag },
+					key: field.key,
+					value: value + by,
+					label: `${by > 0 ? '+' : ''}${by} ${field.label.toLowerCase()} ${valueOf(tag)}`,
+				});
+			};
+			return (
+				<div className="row">
+					<span className="muted">{field.label}</span>
+					<span className="score-controls">
+						<button
+							type="button"
+							className="secondary small"
+							aria-label={`Take 1 from ${field.label} of ${tag}`}
+							onClick={() => {
+								change(-1);
+							}}
+						>
+							−
+						</button>
+						<span className="score" aria-label={`${field.label} of ${tag}`}>
+							{value}
+						</span>
+						<button
+							type="button"
+							className="secondary small"
+							aria-label={`Add 1 to ${field.label} of ${tag}`}
+							onClick={() => {
+								change(1);
+							}}
+						>
+							+
+						</button>
+					</span>
+				</div>
+			);
+		}
+		case 'members': {
+			const members = players.filter((p) => state.tags.players[p.userId]?.includes(tag));
+			return (
+				<p className="muted small">
+					{members.length > 0 ? members.map((p) => p.name).join(', ') : 'No players yet'}
+				</p>
+			);
+		}
+		case 'tags':
+			if (others.length === 0) return null;
+			return (
+				<TagChips
+					label={`Tags on ${tag}`}
+					tags={others}
+					has={(t) => state.tags.tags[tag]?.includes(t) ?? false}
+					toggle={(t, add) => {
+						dispatch({ type: 'tag', on: { tag }, tag: t, add });
+					}}
+				/>
+			);
+		default:
+			return assertNever(field);
+	}
 }
 
 function TagChips({

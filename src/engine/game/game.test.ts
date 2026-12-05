@@ -15,6 +15,7 @@ import {
 	type GameState,
 	type Query,
 	type QueryContext,
+	tagSources,
 } from './index';
 import { setTagTag, type TagGraph } from './tags';
 
@@ -85,6 +86,19 @@ describe('tags', () => {
 		expect(scoreOf(s, { player: A })).toBe(3);
 		expect(scoreOf(s, { tag: 'team::red' })).toBe(5);
 		expect(scoreOf(s, { tag: 'team::blue' })).toBe(0);
+	});
+
+	it('explains where each effective tag comes from', () => {
+		let s = teams();
+		s = run(s, { type: 'tag', on: { tag: 'team::red' }, tag: 'attacking', add: true });
+		s = run(s, { type: 'tag', on: { tag: 'attacking' }, tag: 'armed', add: true });
+		s = run(s, { type: 'tag', on: { player: A }, tag: 'captain', add: true });
+		expect(Object.fromEntries(tagSources(s.tags, A))).toEqual({
+			'team::red': null,
+			captain: null,
+			attacking: 'team::red',
+			armed: 'attacking',
+		});
 	});
 
 	it('creates a tag with its visibility as one undoable step', () => {
@@ -278,6 +292,31 @@ describe('queries, as each viewer sees them', () => {
 		const query = q({ from: 'players', with: '@' + A, select: ['name', 'target'] });
 		expect(runQuery(query, asPlayer(A), ctx(s))).toEqual([{ name: 'Alice', target: null }]);
 		expect(runQuery(query, HOST_VIEWER, ctx(s))).toEqual([{ name: 'Alice', target: 'Bob' }]);
+	});
+});
+
+describe('game data', () => {
+	it('deletes keys, dropping subjects left empty', () => {
+		const s = run(
+			initialGameState(),
+			{ type: 'set-data', subject: 'game', key: 'round', value: 2 },
+			{ type: 'award', subject: { player: A }, points: 1 },
+			{ type: 'delete-data', subject: { player: A }, key: 'score' },
+		);
+		expect(s.data).toEqual({ game: { round: 2 } });
+		expect(run(s, { type: 'undo' }).data[`player:${A}`]).toEqual({ score: 1 });
+	});
+
+	it('hides private keys from players, undoably', () => {
+		const s = run(
+			teams(),
+			{ type: 'set-data', subject: { player: A }, key: 'target', value: 'Bob' },
+			{ type: 'set-private', key: 'target', private: true },
+		);
+		const q: Query = { from: 'players', select: ['name', 'target'] };
+		expect(runQuery(q, asPlayer(A), ctx(s))[0]).toEqual({ name: 'Alice', target: null });
+		expect(runQuery(q, HOST_VIEWER, ctx(s))[0]).toEqual({ name: 'Alice', target: 'Bob' });
+		expect(run(s, { type: 'undo' }).privateKeys).toEqual([]);
 	});
 });
 

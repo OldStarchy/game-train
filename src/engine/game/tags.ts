@@ -74,6 +74,31 @@ export function effectiveTags(graph: TagGraph, userId: UserId): Set<TagName> {
 	return closure(graph, graph.players[userId] ?? []);
 }
 
+/**
+ * Why a player holds each effective tag: `null` for tags put on them
+ * directly, otherwise the tag it came through (the nearest, breadth-first).
+ */
+export function tagSources(graph: TagGraph, userId: UserId): Map<TagName, TagName | null> {
+	const out = new Map<TagName, TagName | null>();
+	const queue: TagName[] = [];
+	for (const t of graph.players[userId] ?? []) {
+		if (!out.has(t)) {
+			out.set(t, null);
+			queue.push(t);
+		}
+	}
+	for (let i = 0; i < queue.length; i++) {
+		const via = queue[i];
+		if (via === undefined) continue;
+		for (const t of graph.tags[via] ?? []) {
+			if (out.has(t)) continue;
+			out.set(t, via);
+			queue.push(t);
+		}
+	}
+	return out;
+}
+
 /** Putting `tag` on `holder` would make a tag imply itself. */
 export function wouldCycle(graph: TagGraph, holder: TagName, tag: TagName): boolean {
 	return closure(graph, [tag]).has(holder);

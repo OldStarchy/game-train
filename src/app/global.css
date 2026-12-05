@@ -592,14 +592,16 @@ button.small {
 }
 
 ul.chips,
-.teams,
 .tag-players {
 	list-style: none;
 	margin: 0;
 	padding: 0;
 }
 
-.teams {
+.tag-cards {
+	list-style: none;
+	margin: 0;
+	padding: 0;
 	display: grid;
 	gap: 0.6rem;
 	grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
@@ -757,4 +759,102 @@ ul.chips,
 .info-table td,
 .info-table th {
 	padding: 0.2rem 0.4rem;
+}
+
+/* Inspector ------------------------------------------------------------------ */
+
+.inspector > summary {
+	cursor: pointer;
+	list-style: none;
+}
+
+.inspector > summary h2 {
+	display: inline;
+}
+
+.inspector > summary::before {
+	content: '▸ ';
+	color: var(--muted);
+}
+
+.inspector[open] > summary::before {
+	content: '▾ ';
+}
+
+.inspect-table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 0.9rem;
+	display: block;
+	overflow-x: auto;
+}
+
+.inspect-table th,
+.inspect-table td {
+	text-align: left;
+	vertical-align: top;
+	padding: 0.35rem 0.5rem;
+	border-bottom: 1px solid var(--border);
+}
+
+.inspect-table input:not([type='checkbox']) {
+	width: 10rem;
+	min-height: 2rem;
+	padding: 0.2rem 0.4rem;
+}
+
+.inspect-tags,
+.inspect-data {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.inspect-data div {
+	display: flex;
+	gap: 0.4rem;
+}
+
+.inspect-data dt::after {
+	content: ':';
+}
+
+.inspect-data dd {
+	margin: 0;
+}
+
+.inspect-add {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.6rem;
+}
+
+.inspect-add .field {
+	display: grid;
+	gap: 0.2rem;
+}
+
+.raw {
+	max-height: 24rem;
+	overflow: auto;
+	font-size: 0.8rem;
+	background: var(--surface-2);
+	padding: 0.6rem;
+	border-radius: 0.5rem;
+}
+
+.phone-preview {
+	width: min(100%, 22rem);
+	min-height: 28rem;
+	border: 2px solid var(--border);
+	border-radius: 1.5rem;
+	padding: 1rem;
+	display: flex;
+	flex-direction: column;
+	gap: 0.6rem;
+	background: var(--bg);
+}
+
+.phone-preview > .widget {
+	flex: 1;
 }

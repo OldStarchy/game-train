@@ -38,6 +38,9 @@ export type GameAction =
 	// Game data (host)
 	| { type: 'award'; subject: Subject; points: number; label?: string }
 	| { type: 'set-data'; subject: Subject; key: string; value: DataValue; label?: string }
+	| { type: 'delete-data'; subject: Subject; key: string }
+	/** Mark a data key host-only (or not), for every subject. */
+	| { type: 'set-private'; key: string; private: boolean }
 	| { type: 'undo' };
 
 /** Whether a player matches a selector, by their full effective tags (host-side). */
@@ -163,6 +166,31 @@ export function reduceGame(
 				},
 			};
 
+		case 'delete-data': {
+			const key = subjectKey(action.subject);
+			const entries = state.data[key];
+			if (!entries || !(action.key in entries)) return { state };
+			const rest = withoutKey(entries, action.key);
+			const data =
+				Object.keys(rest).length === 0
+					? withoutKey(state.data, key)
+					: { ...state.data, [key]: rest };
+			return { state: { ...dataUndo(state, `delete ${action.key}`), data } };
+		}
+
+		case 'set-private': {
+			const has = state.privateKeys.includes(action.key);
+			if (has === action.private) return { state };
+			return {
+				state: {
+					...dataUndo(state, `${action.private ? 'hide' : 'show'} ${action.key}`),
+					privateKeys: action.private
+						? [...state.privateKeys, action.key]
+						: state.privateKeys.filter((k) => k !== action.key),
+				},
+			};
+		}
+
 		case 'undo': {
 			const entry = state.undo.at(-1);
 			if (!entry) return { state };
@@ -173,7 +201,9 @@ export function reduceGame(
 						state: { ...state, undo, manual: restoreScreens(state.manual, entry) },
 					};
 				case 'data':
-					return { state: { ...state, undo, data: entry.data } };
+					return {
+						state: { ...state, undo, data: entry.data, privateKeys: entry.privateKeys },
+					};
 				case 'tags':
 					return {
 						state: {
@@ -227,7 +257,12 @@ function tagsUndo(state: GameState, label: string): GameState {
 }
 
 function dataUndo(state: GameState, label: string): GameState {
-	return withUndo(state, { label, restore: 'data', data: state.data });
+	return withUndo(state, {
+		label,
+		restore: 'data',
+		data: state.data,
+		privateKeys: state.privateKeys,
+	});
 }
 
 function known(names: readonly TagName[], tag: TagName): readonly TagName[] {

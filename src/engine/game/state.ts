@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { UserId } from '../../protocol/topics';
 import {
 	initialManualState,
@@ -5,8 +6,15 @@ import {
 	type Prompt,
 	type StagedPrompt,
 } from '../segments/manual';
+import { TEAM_CARDS, type AdminWidget } from './admin';
 import type { InfoWidget } from './query';
 import { EMPTY_GRAPH, type TagDefinition, type TagGraph, type TagName } from './tags';
+
+/** Game data keys: `score`, `round-points`, `last_winner`. */
+export const DataKeySchema = z
+	.string()
+	.max(40)
+	.regex(/^[a-z0-9][a-z0-9_-]*$/, 'Keys are lowercase letters, digits, - and _');
 
 /** A small display value. */
 export type DataValue = string | number | boolean | null;
@@ -35,7 +43,7 @@ export type UndoEntry =
 			touched: readonly number[];
 			staged: readonly StagedPrompt[];
 	  }
-	| { label: string; restore: 'data'; data: GameData }
+	| { label: string; restore: 'data'; data: GameData; privateKeys: readonly string[] }
 	| {
 			label: string;
 			restore: 'tags';
@@ -55,6 +63,8 @@ export interface GameState {
 	privateKeys: readonly string[];
 	/** Standing info widgets shown to players: the layout. */
 	layout: readonly InfoWidget[];
+	/** The host's controls, as data (cards per team, …). */
+	admin: readonly AdminWidget[];
 	/** The current round type. Only manual mode exists so far. */
 	manual: ManualState;
 	undo: readonly UndoEntry[];
@@ -98,6 +108,7 @@ export function initialGameState(): GameState {
 		data: {},
 		privateKeys: [],
 		layout: [TEAM_CARD, TAGS_CARD, TEAM_SCORES_CARD],
+		admin: [TEAM_CARDS],
 		manual: initialManualState(),
 		undo: [],
 	};

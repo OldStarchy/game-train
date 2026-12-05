@@ -12,6 +12,7 @@ import { joinUrl } from '../../app/joinUrl';
 import { useServices } from '../../app/services';
 import { ConnectionBanner, errorMessage } from '../shared/messages';
 import { ManualPanel } from './ManualPanel';
+import { InspectorPanel } from './InspectorPanel';
 import { TagsPanel } from './TagsPanel';
 import { useGame } from './useGame';
 import { scoreOf } from '../../engine/game';
@@ -263,6 +264,10 @@ function RoomControl({
 
 			{!ended && approved.length > 0 && (
 				<TagsPanel state={game.state} dispatch={game.dispatch} players={players} />
+			)}
+
+			{!ended && approved.length > 0 && (
+				<InspectorPanel state={game.state} dispatch={game.dispatch} players={players} />
 			)}
 
 			<section className="stack">

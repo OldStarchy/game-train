@@ -5,7 +5,8 @@ import { initialGameState, subjectKey, type GameState } from './state';
  * Saved-state formats:
  * - v1: manual mode alone, with scores and undo inside it.
  * - v2: game-level state; manual mode had a single `prompt`.
- * - v3: manual mode has several live `prompts` and a staged scene.
+ * - v3: manual mode has several live `prompts` and a staged scene; admin
+ *   widgets.
  */
 export const SAVED_GAME_VERSION = 3;
 
@@ -44,8 +45,15 @@ export function migrateSavedGame(saved: { v?: unknown; state?: unknown }): GameS
 		return state as unknown as GameState;
 	}
 	if (v === 2 && isObject(state.manual) && 'tags' in state) {
-		const old = state as unknown as Omit<GameState, 'manual'> & { manual: ManualStateV2 };
-		return { ...old, manual: manualFromV2(old.manual), undo: [] };
+		const old = state as unknown as Omit<GameState, 'manual' | 'admin'> & {
+			manual: ManualStateV2;
+		};
+		return {
+			...old,
+			manual: manualFromV2(old.manual),
+			admin: initialGameState().admin,
+			undo: [],
+		};
 	}
 	if (v === 1) {
 		const old = state as unknown as ManualStateV1;

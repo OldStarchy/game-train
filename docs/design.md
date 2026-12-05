@@ -433,6 +433,22 @@ A text syntax like the lines above could be added later as an authoring
 convenience, compiling to the same objects; nothing in the engine depends on
 it.
 
+**Admin widgets.** The host's controls are described as data too, so a
+programme can bring its own and nothing is hard-coded to `team::*`. The
+first kind is a **card list**: one card per tag matching a pattern, with
+fields chosen from counters (a game-data number with −/+), members, and the
+tags on that tag. The built-in default is a card per `team::*` with points,
+members and tags. In the host's tag controls, every scope gets a "move to"
+dropdown per player and unscoped tags are toggles; "make teams" is a
+built-in shortcut until wizards exist.
+
+**Inspector.** For debugging a game in progress, the host has an inspector
+over the engine state: every player's effective tags and where each came
+from ("`armed` via `attacking`"), every tag's definition, holders and the
+tags on it, all game data (editable, with keys markable host-only), a
+preview of exactly what a chosen player's device is being sent, rendered as
+they'd see it, and the raw state.
+
 **Where game data lives.** Tags, game data and query results live in the
 host's engine state, not in database tables. The host evaluates every info
 widget for every device and sends each device only its own result, over that
@@ -697,3 +713,5 @@ The authoritative list is `layers` in `eslint.config.js`.
 | 2026-12-06 | A device's view is a layout: standing info blocks plus the current prompt (protocol v4). Info widgets have a title, headings and an optional one-line template.                                                             |
 | 2026-12-06 | Scores, tags and undo live in game-level state, not in manual mode; saved state is versioned (v2) and older saves are migrated. Undo covers host actions of every kind, never players' input.                               |
 | 2026-12-06 | Manual mode shows several prompts at once (each player sees the newest aimed at them) and can stage a scene to publish together, replacing everything showing. Saved state v3.                                              |
+| 2026-12-06 | Host controls are admin widgets described as data (card lists per tag pattern with counter, members and tags fields); team cards are the default, not special-cased.                                                        |
+| 2026-12-06 | The host has an inspector: tags with their sources, editable game data and private keys, a preview of what each player is sent, and raw state.                                                                              |

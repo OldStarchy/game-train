@@ -85,3 +85,8 @@ Feature: Game night
     When the host publishes the scene
     Then "Bob" sees "You are the imposter"
     And "Alice"'s buzzer says "BUZZ"
+
+  Scenario: The host corrects a team's points in the inspector
+    When the host makes teams "red, blue"
+    And the host sets "score" of "team::blue" to "5" in the inspector
+    Then every player sees that team "blue" has 5 points
