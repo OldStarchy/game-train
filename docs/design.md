@@ -32,7 +32,7 @@ changes, update this file in the same PR.
 ## Non-goals (for now)
 
 - Password accounts. Players are anonymous (one identity per device); hosts
-  sign in with Discord or Twitch.
+  sign in with Discord or an emailed link (Twitch later).
 - Arbitrary code in the engine or with app privileges. Programmes are data.
   User- or AI-written _rendering_ code may run later, but only inside a
   sandbox; see _AI-assisted authoring_.
@@ -86,16 +86,20 @@ shareable data (link or file), so the new host can run any game.
   information is only ever sent to the device that should see it. This is
   essential for _Game Changer_-style hidden rules and roles.
 - The engine is **pure TypeScript with no DOM, network or time access**.
-  Segment types are reducers: `(state, action, ctx) → { state, effects }`.
-  Time and randomness come in through `ctx`, so everything is deterministic
-  and unit-testable.
-- **Event log.** The host keeps the ordered list of actions (player inputs and
-  host commands), not just current state. This gives undo / corrections, and
-  replay for debugging.
-- **Host lease.** The authoritative state snapshot (plus log tail) is persisted
-  to Supabase. If the host tab reloads, it resumes from the snapshot. Hosting
-  can be handed to another device by transferring the lease; that device loads
-  the snapshot and carries on. This is the same mechanism as crash recovery.
+  Segment types are reducers: `(state, action, ctx) → { state, wakeAt? }`,
+  where `wakeAt` asks the host to dispatch a `tick` later. Time comes in
+  through `ctx`; randomness will come from a seeded generator whose seed is
+  part of game state. Everything is deterministic and unit-testable.
+- **Undo.** Each host action records what it changed (an undo stack of the
+  previous scores or prompt), so undo reverts host actions without discarding
+  players' input. A full replayable event log is not built; add one if replay
+  for debugging or handover needs it.
+- **Host lease** (planned, milestone 5). The authoritative state snapshot is
+  persisted to Supabase. If the host tab reloads, it resumes from the
+  snapshot. Hosting can be handed to another device by transferring the
+  lease; that device loads the snapshot and carries on. This is the same
+  mechanism as crash recovery. Until then, game state is saved in the host
+  browser's local storage.
 
 ### Networking: Supabase Realtime
 
@@ -131,13 +135,13 @@ Channels are **private** (Realtime Authorization). RLS policies on
 each topic; see the
 [authorization docs](https://supabase.com/docs/guides/realtime/authorization).
 
-| Topic                | Host    | Player _u_               | Screen / audience |
-| -------------------- | ------- | ------------------------ | ----------------- |
-| `room:{id}:public`   | send    | receive                  | receive           |
-| `room:{id}:to:{u}`   | send    | receive (only _u_)       | —                 |
-| `room:{id}:from:{u}` | receive | send (only _u_)          | —                 |
-| `room:{id}:audience` | receive | —                        | send              |
-| `room:{id}:members`  | receive | receive (any membership) | —                 |
+| Topic                | Host    | Player _u_               | Screen / audience    |
+| -------------------- | ------- | ------------------------ | -------------------- |
+| `room:{id}:public`   | send    | receive                  | receive              |
+| `room:{id}:to:{u}`   | send    | receive (only _u_)       | —                    |
+| `room:{id}:from:{u}` | receive | send (only _u_)          | —                    |
+| `room:{id}:audience` | receive | —                        | send (audience only) |
+| `room:{id}:members`  | receive | receive (any membership) | —                    |
 
 Realtime checks **read** permission when a client joins any channel, so the
 sender on a one-way topic (the host on `to:{u}`, player _u_ on `from:{u}`) can
@@ -163,8 +167,8 @@ The engine and UI talk to a `Transport` interface, not to Supabase directly.
 Implementations:
 
 - `SupabaseTransport`: production.
-- `MemoryTransport`: in-process, for engine/integration tests and for running
-  several roles in one browser during development.
+- `MemoryNetwork`: in-process, for tests and for running several devices in
+  one browser during development. Can take a device offline.
 
 Every inbound message is validated with a Zod schema at the transport
 boundary. Messages from other devices are untrusted input.
@@ -223,8 +227,8 @@ policy explicitly allows.
 **Moderation.** Groups are self-moderating, with the host as moderator of
 their room:
 
-- Kick or ban a player, rename them, and hide or clear their submitted text.
-  A kick changes the membership row; Realtime evaluates policies when a
+- Kick or ban a player (built); rename them, and hide or clear their
+  submitted text (planned). A kick changes the membership row; Realtime evaluates policies when a
   channel is joined, so the host also stops sending to the player and tells
   their device to leave, and any rejoin is refused. A banned player can't ask
   to join again, even by leaving first.
@@ -254,11 +258,15 @@ internet is skewed by each player's latency. So:
 2. **Press timestamps in host time.** A buzz carries the device's estimate of
    host time at the moment of the press.
 3. **Judging window.** The host waits a short window (configurable, default
-   ~250 ms) after the first buzz arrives, then awards the earliest timestamp
+   300 ms) after the first buzz arrives, then awards the earliest timestamp
    received. A fair press that travelled further still wins.
 4. **Trust setting.** Client timestamps can be faked. Per game:
    `trusted` (friends: use timestamps) or `untrusted` (public/Twitch: arrival
-   order only).
+   order only). Implemented in the engine; not yet exposed in the host UI.
+5. **Close calls.** Each buzz carries the device's error bound (half its best
+   calibration round trip). The host sees every press's delta behind the
+   winner, marked "too close to call" when within the two devices' combined
+   error.
 
 ### Programmes
 
@@ -270,8 +278,8 @@ internet is skewed by each player's latency. So:
   segment config for a segment type. The host can also edit programmes
   directly.
 - **All edits are commands.** Wizards, the manual editor and the AI assistant
-  all produce the same `ProgrammeEdit` operations (add segment, update segment
-  config, reorder, set scoring, …). This gives one validation path, undo, and
+  all produce the same `ProgrammeEdit` operations (define a game role, add or
+  change a round template, add/move/remove a scheduled round, set scoring, …). This gives one validation path, undo, and
   reviewable diffs ("the assistant wants to make these 3 changes").
 - The `manual` segment type is the improvisation toolkit: the host pushes any
   widget to any set of devices and scores freely. Every automated segment type
@@ -326,8 +334,8 @@ are a fixed library of declarative steps with parameters, not code:
 - `volunteer` / `vote`: players choose, through a widget.
 - `per-team`: one per team, chosen by any of the above within the team.
 
-Procedures run in the engine, so randomness comes from a seeded generator in
-game state (`ctx.random`): results are reproducible, undo restores exactly,
+Procedures run in the engine, so randomness comes from a seeded generator
+whose seed is part of game state: results are reproducible, undo restores exactly,
 and a host can "re-roll" a draw deliberately. Every assignment, manual or
 procedural, is a host-visible event in the log and can be undone.
 
@@ -447,7 +455,9 @@ Dependency rules (enforced by lint):
 - `session` imports from `protocol`, `transport` and `lib` only.
 - `backend` imports from `protocol` and `lib` only; the app wires it to the
   transport and UI.
-- `widgets` doesn't import from `roles` or `engine`.
+- `widgets` imports from `protocol` and `lib` only.
+
+The authoritative list is `layers` in `eslint.config.js`.
 
 ## Stack
 

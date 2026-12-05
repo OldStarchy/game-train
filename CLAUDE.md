@@ -5,7 +5,7 @@ phones show, over Supabase Realtime. Static site on GitHub Pages.
 
 **Read `docs/design.md` before making architectural changes.** If a change
 alters a decision recorded there, update the doc (including its decision log)
-in the same PR.
+in the same commit.
 
 ## Commands
 
