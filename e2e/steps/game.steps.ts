@@ -185,3 +185,69 @@ Then('{string} still has {string} typed', async ({ game }, name: string, text: s
 Then('{string} still has {string} sent', async ({ game }, name: string, text: string) => {
 	await expect(game.player(name).getByText(`Sent: “${text}”`)).toBeVisible();
 });
+
+// --- Teams and tags ------------------------------------------------------------------
+
+When('the host makes teams {string}', async ({ game }, names: string) => {
+	await game.host.getByLabel('Team names, separated by commas').fill(names);
+	await game.host.getByRole('button', { name: 'Make teams' }).click();
+});
+
+When('the host puts {string} on team {string}', async ({ game }, name: string, team: string) => {
+	await game.host.getByLabel(`Team for ${name}`).selectOption({ label: team });
+});
+
+Then('{string} sees {string}', async ({ game }, name: string, text: string) => {
+	await expect(game.player(name).getByText(text, { exact: true })).toBeVisible();
+});
+
+When('the host shows a buzzer to players tagged {string}', async ({ game }, selector: string) => {
+	const { host } = game;
+	await host.getByRole('tab', { name: 'Buzzer' }).click();
+	await host.getByRole('radio', { name: 'Tags', exact: true }).click();
+	await host.getByLabel('Tag selector').fill(selector);
+	await host.getByRole('button', { name: 'Show buzzer' }).click();
+});
+
+Then('{string} has no buzzer', async ({ game }, name: string) => {
+	await expect(game.player(name).getByRole('heading', { name: "You're in!" })).toBeVisible();
+	await expect(game.player(name).locator('.buzzer')).toHaveCount(0);
+});
+
+When('the host gives team {string} a point', async ({ game }, team: string) => {
+	await game.host.getByRole('button', { name: `Give a point to team ${team}` }).click();
+});
+
+Then(
+	'every player sees that team {string} has {int} point(s)',
+	async ({ game }, team: string, points: number) => {
+		for (const page of game.players) {
+			const row = page.getByRole('region', { name: 'Teams' }).getByRole('row', { name: team });
+			await expect(row.getByRole('cell').nth(1)).toHaveText(String(points));
+		}
+	},
+);
+
+When(
+	'the host adds a tag {string} that only its holders can see',
+	async ({ game }, tag: string) => {
+		await game.host.getByLabel('New tag').fill(tag);
+		await game.host.getByLabel('Who can see it').selectOption('self');
+		await game.host.getByRole('button', { name: 'Add tag' }).click();
+	},
+);
+
+When('the host gives {string} the tag {string}', async ({ game }, name: string, tag: string) => {
+	await game.host
+		.getByRole('group', { name: `Tags for ${name}` })
+		.getByRole('button', { name: tag, exact: true })
+		.click();
+});
+
+Then('{string} sees that they are {string}', async ({ game }, name: string, tag: string) => {
+	await expect(game.player(name).getByRole('region', { name: 'You are' })).toContainText(tag);
+});
+
+Then('{string} cannot see {string}', async ({ game }, name: string, text: string) => {
+	await expect(game.player(name).getByText(text)).toHaveCount(0);
+});

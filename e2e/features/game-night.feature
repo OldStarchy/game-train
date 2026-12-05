@@ -53,3 +53,19 @@ Feature: Game night
     And "Alice" still has "Phar" typed
     And "Bob" still has "Black Beauty" sent
     And the host sees the answer "Black Beauty"
+
+  Scenario: Teams play for team points, and secret tags stay secret
+    When the host makes teams "red, blue"
+    And the host puts "Alice" on team "red"
+    And the host puts "Bob" on team "blue"
+    Then "Alice" sees "You're on team red"
+    And "Bob" sees "You're on team blue"
+    When the host shows a buzzer to players tagged "team::red"
+    Then "Alice"'s buzzer says "BUZZ"
+    But "Bob" has no buzzer
+    When the host gives team "red" a point
+    Then every player sees that team "red" has 1 point
+    When the host adds a tag "traitor" that only its holders can see
+    And the host gives "Bob" the tag "traitor"
+    Then "Bob" sees that they are "traitor"
+    But "Alice" cannot see "traitor"
