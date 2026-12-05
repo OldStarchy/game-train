@@ -157,7 +157,7 @@ describe('selectors', () => {
 			}),
 			{ now: 1 },
 		).state;
-		expect(after.manual.prompt?.buzz.presses).toEqual([]);
+		expect(after.manual.prompts.at(-1)?.buzz.presses).toEqual([]);
 	});
 });
 
@@ -183,8 +183,8 @@ describe('queries, as each viewer sees them', () => {
 					columns: ['value', 'score'],
 					headings: ['Team', 'Points'],
 					rows: [
-						['red', null],
-						['blue', null],
+						['red', 0],
+						['blue', 0],
 					],
 				},
 			],
@@ -201,7 +201,7 @@ describe('queries, as each viewer sees them', () => {
 		expect(scores).toMatchObject({
 			rows: [
 				['blue', 2],
-				['red', null],
+				['red', 0],
 			],
 		});
 	});
@@ -291,7 +291,7 @@ describe('undo', () => {
 		);
 		expect(s.undo.slice(-3).map((u) => u.label)).toEqual(['+2', 'move to team::blue', 'show text']);
 		const one = run(s, { type: 'undo' });
-		expect(one.manual.prompt).toBeNull();
+		expect(one.manual.prompts).toEqual([]);
 		const two = run(one, { type: 'undo' });
 		expect(two.tags.players[A]).toEqual(['team::red']);
 		const three = run(two, { type: 'undo' });
@@ -317,7 +317,40 @@ describe('undo', () => {
 			{ type: 'undo' },
 		);
 		expect(scoreOf(s, { player: A })).toBe(0);
-		expect(s.manual.prompt?.responses[B]).toEqual({ kind: 'text', value: 'late' });
+		expect(s.manual.prompts.at(-1)?.responses[B]).toEqual({ kind: 'text', value: 'late' });
+	});
+
+	it('undoing a prompt for some players keeps answers others gave since', () => {
+		const ask = manual({
+			type: 'push',
+			widget: { kind: 'text-input', prompt: '?', maxLength: 140 },
+			targets: [A, B],
+		});
+		const answer = (from: string, value: string, promptId: number) =>
+			manual({ type: 'input', from, promptId, input: { kind: 'text', value }, receivedAt: 1 });
+		const s = run(
+			initialGameState(),
+			ask,
+			answer(A, 'first', 1),
+			manual({ type: 'push', widget: { kind: 'text', body: 'shh' }, targets: [B] }),
+			answer(A, 'second', 1),
+			{ type: 'undo' },
+		);
+		expect(s.manual.prompts.map((p) => p.id)).toEqual([1]);
+		expect(s.manual.prompts[0]?.responses[A]).toEqual({ kind: 'text', value: 'second' });
+	});
+
+	it('undoing a publish brings back what was showing and the staged scene', () => {
+		const s = run(
+			initialGameState(),
+			manual({ type: 'push', widget: { kind: 'buzzer' }, targets: 'all' }),
+			manual({ type: 'stage', widget: { kind: 'text', body: 'hi' }, targets: [A] }),
+			manual({ type: 'publish' }),
+		);
+		expect(s.manual.prompts.map((p) => p.widget.kind)).toEqual(['text']);
+		const undone = run(s, { type: 'undo' });
+		expect(undone.manual.prompts.map((p) => p.widget.kind)).toEqual(['buzzer']);
+		expect(undone.manual.staged).toHaveLength(1);
 	});
 
 	it('does not record player input or no-op actions', () => {
@@ -331,6 +364,30 @@ describe('undo', () => {
 });
 
 describe('saved games', () => {
+	it('converts a v2 save: the single prompt becomes the live list', () => {
+		const v2 = initialGameState();
+		const prompt = {
+			id: 3,
+			widget: { kind: 'buzzer' },
+			targets: 'all',
+			openedAt: 0,
+			locked: false,
+			responses: {},
+			buzz: { presses: [], judgeAt: null, winner: null, excluded: [] },
+		};
+		const migrated = migrateSavedGame({
+			v: 2,
+			state: {
+				...v2,
+				manual: { settings: v2.manual.settings, nextPromptId: 4, prompt },
+				undo: [{ label: 'show buzzer', restore: 'prompt', prompt: null }],
+			},
+		});
+		expect(migrated?.manual.prompts).toEqual([prompt]);
+		expect(migrated?.manual.staged).toEqual([]);
+		expect(migrated?.undo).toEqual([]);
+	});
+
 	it('converts a v1 (manual-only) save: scores become game data', () => {
 		const migrated = migrateSavedGame({
 			v: 1,

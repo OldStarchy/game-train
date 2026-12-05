@@ -58,10 +58,10 @@ describe('buzzer', () => {
 		// B pressed first (t=120) but had a slow connection; A's press arrived first.
 		const { state, wakeAt } = run(start(), [150, buzz(A, 140, 150)], [200, buzz(B, 120, 200)]);
 		expect(wakeAt).toBe(450); // first arrival + 300 ms window
-		expect(state.prompt?.buzz.winner).toBeNull();
+		expect(state.prompts.at(-1)?.buzz.winner).toBeNull();
 
 		const judged = run(state, [450, { type: 'tick' }]).state;
-		expect(judged.prompt?.buzz.winner).toBe(B);
+		expect(judged.prompts.at(-1)?.buzz.winner).toBe(B);
 		expect(buzzerState(judged, B)).toBe('won');
 		expect(buzzerState(judged, A)).toBe('lost');
 		expect(buzzerState(judged, C)).toBe('lost');
@@ -69,7 +69,7 @@ describe('buzzer', () => {
 
 	it('does not judge before the window closes', () => {
 		const { state } = run(start(), [150, buzz(A, 140, 150)], [300, { type: 'tick' }]);
-		expect(state.prompt?.buzz.winner).toBeNull();
+		expect(state.prompts.at(-1)?.buzz.winner).toBeNull();
 		expect(buzzerState(state, A)).toBe('pressed');
 		expect(buzzerState(state, B)).toBe('armed');
 	});
@@ -81,7 +81,7 @@ describe('buzzer', () => {
 			[460, buzz(B, 10, 460)],
 			[460, { type: 'tick' }],
 		);
-		expect(state.prompt?.buzz.winner).toBe(A);
+		expect(state.prompts.at(-1)?.buzz.winner).toBe(A);
 	});
 
 	it('clamps claimed times to when the buzzer opened and when the press arrived', () => {
@@ -94,10 +94,10 @@ describe('buzzer', () => {
 			[460, { type: 'tick' }],
 		);
 		// B is clamped to 100 (the opening time), so still wins: they did press first possible.
-		expect(state.prompt?.buzz.presses.find((p) => p.userId === B)?.at).toBe(100);
+		expect(state.prompts.at(-1)?.buzz.presses.find((p) => p.userId === B)?.at).toBe(100);
 		// Claims from the future are clamped to arrival time.
 		const future = run(s, [150, buzz(A, 99999, 150)]).state;
-		expect(future.prompt?.buzz.presses[0]?.at).toBe(150);
+		expect(future.prompts.at(-1)?.buzz.presses[0]?.at).toBe(150);
 	});
 
 	it('uses arrival order when timestamps are not trusted', () => {
@@ -111,7 +111,7 @@ describe('buzzer', () => {
 			[200, buzz(B, 120, 200)],
 			[450, { type: 'tick' }],
 		);
-		expect(state.prompt?.buzz.winner).toBe(A);
+		expect(state.prompts.at(-1)?.buzz.winner).toBe(A);
 	});
 
 	it('ignores duplicate presses, stale prompts and players not targeted', () => {
@@ -123,13 +123,13 @@ describe('buzzer', () => {
 			[20, buzz(B, 5, 20)],
 			[20, input(A, { kind: 'buzz', at: 1 }, 20, 99)],
 		);
-		expect(state.prompt?.buzz.presses).toHaveLength(1);
+		expect(state.prompts.at(-1)?.buzz.presses).toHaveLength(1);
 		expect(view(state, B)).toBeNull();
 	});
 
 	it('re-arm keeps the previous winner out and opens it for everyone else', () => {
 		const judged = run(start(), [10, buzz(A, 10, 10)], [310, { type: 'tick' }]).state;
-		const rearmed = run(judged, [400, { type: 'rearm' }]).state;
+		const rearmed = run(judged, [400, { type: 'rearm', promptId: 1 }]).state;
 		expect(buzzerState(rearmed, A)).toBe('lost');
 		expect(buzzerState(rearmed, B)).toBe('armed');
 
@@ -139,19 +139,20 @@ describe('buzzer', () => {
 			[420, buzz(B, 420, 420)],
 			[720, { type: 'tick' }],
 		);
-		expect(state.prompt?.buzz.winner).toBe(B);
+		expect(state.prompts.at(-1)?.buzz.winner).toBe(B);
 	});
 
 	it('locking stops new presses', () => {
-		const { state } = run(start(), [10, { type: 'lock' }], [20, buzz(A, 20, 20)]);
-		expect(state.prompt?.buzz.presses).toHaveLength(0);
+		const { state } = run(start(), [10, { type: 'lock', promptId: 1 }], [20, buzz(A, 20, 20)]);
+		expect(state.prompts.at(-1)?.buzz.presses).toHaveLength(0);
 		expect(buzzerState(state, A)).toBe('locked');
 	});
 });
 
 const ranks = (state: ManualState) => {
-	if (!state.prompt) throw new Error('nothing showing');
-	return rankBuzzes(state.prompt.buzz);
+	const prompt = state.prompts.at(-1);
+	if (!prompt) throw new Error('nothing showing');
+	return rankBuzzes(prompt.buzz);
 };
 
 describe('buzz ranking for the host', () => {
@@ -209,7 +210,7 @@ describe('buzz ranking for the host', () => {
 			[151, timed(B, 151, 151, 50)],
 			[450, { type: 'tick' }],
 		);
-		expect(state.prompt?.buzz.presses[0]?.error).toBeUndefined();
+		expect(state.prompts.at(-1)?.buzz.presses[0]?.error).toBeUndefined();
 		expect(ranks(state)[1]).toMatchObject({ behindMs: 1, tooCloseToCall: false });
 	});
 });
@@ -225,10 +226,10 @@ describe('responses', () => {
 			[1, input(A, { kind: 'text', value: 'apple' }, 1)],
 			[2, input(B, { kind: 'text', value: 'banana split' }, 2)],
 			[3, input(A, { kind: 'text', value: 'pear' }, 3)],
-			[4, { type: 'lock' }],
+			[4, { type: 'lock', promptId: 1 }],
 			[5, input(A, { kind: 'text', value: 'kiwi' }, 5)],
 		);
-		expect(state.prompt?.responses).toEqual({
+		expect(state.prompts.at(-1)?.responses).toEqual({
 			[A]: { kind: 'text', value: 'pear' },
 			// Trimmed to the widget's limit.
 			[B]: { kind: 'text', value: 'banan' },
@@ -250,14 +251,14 @@ describe('responses', () => {
 			[1, input(A, { kind: 'choice', index: 5 }, 1)],
 			[2, input(B, { kind: 'choice', index: 1 }, 2)],
 		);
-		expect(state.prompt?.responses).toEqual({ [B]: { kind: 'choice', index: 1 } });
+		expect(state.prompts.at(-1)?.responses).toEqual({ [B]: { kind: 'choice', index: 1 } });
 	});
 
 	it('ignores input of the wrong kind for the widget', () => {
 		const s = run(initialManualState(), [0, push({ kind: 'text', body: 'hi' })]).state;
 		const { state } = run(s, [1, input(A, { kind: 'text', value: 'x' }, 1)], [2, buzz(A, 2, 2)]);
-		expect(state.prompt?.responses).toEqual({});
-		expect(state.prompt?.buzz.presses).toEqual([]);
+		expect(state.prompts.at(-1)?.responses).toEqual({});
+		expect(state.prompts.at(-1)?.buzz.presses).toEqual([]);
 	});
 });
 
@@ -272,16 +273,17 @@ describe('editing what is showing', () => {
 			2,
 			{
 				type: 'update',
+				promptId: 1,
 				widget: { kind: 'text-input', prompt: 'Name a famous horse', maxLength: 140 },
 				targets: 'all',
 			},
 		]);
-		expect(state.prompt?.id).toBe(1);
-		expect(state.prompt?.widget).toMatchObject({ prompt: 'Name a famous horse' });
-		expect(state.prompt?.responses[A]).toEqual({ kind: 'text', value: 'Phar Lap' });
+		expect(state.prompts.at(-1)?.id).toBe(1);
+		expect(state.prompts.at(-1)?.widget).toMatchObject({ prompt: 'Name a famous horse' });
+		expect(state.prompts.at(-1)?.responses[A]).toEqual({ kind: 'text', value: 'Phar Lap' });
 		// Late answers to the same prompt still count.
 		const later = run(state, [3, input(B, { kind: 'text', value: 'Black Beauty' }, 3)]).state;
-		expect(later.prompt?.responses[B]).toEqual({ kind: 'text', value: 'Black Beauty' });
+		expect(later.prompts.at(-1)?.responses[B]).toEqual({ kind: 'text', value: 'Black Beauty' });
 	});
 
 	it('drops answers the edit made invalid', () => {
@@ -295,17 +297,128 @@ describe('editing what is showing', () => {
 			3,
 			{
 				type: 'update',
+				promptId: 1,
 				widget: { kind: 'choice', prompt: '?', options: ['a', 'b'] },
 				targets: 'all',
 			},
 		]);
-		expect(state.prompt?.responses).toEqual({ [A]: { kind: 'choice', index: 0 } });
+		expect(state.prompts.at(-1)?.responses).toEqual({ [A]: { kind: 'choice', index: 0 } });
 	});
 
 	it('refuses a different widget kind', () => {
 		const s = run(initialManualState(), [0, push({ kind: 'text', body: 'tpyo' })]).state;
-		expect(run(s, [1, { type: 'update', widget: { kind: 'buzzer' }, targets: 'all' }]).state).toBe(
-			s,
+		expect(
+			run(s, [1, { type: 'update', promptId: 1, widget: { kind: 'buzzer' }, targets: 'all' }])
+				.state,
+		).toBe(s);
+	});
+});
+
+describe('different prompts for different players', () => {
+	const message = (body: string): WidgetSpec => ({ kind: 'text', body });
+
+	it('shows each player the newest prompt aimed at them', () => {
+		const { state } = run(
+			initialManualState(),
+			[0, push({ kind: 'buzzer', label: 'Foo' }, [A])],
+			[1, push({ kind: 'buzzer', label: 'Bar' }, [B])],
 		);
+		expect(state.prompts.map((p) => p.id)).toEqual([1, 2]);
+		expect(view(state, A)?.widget).toEqual({ kind: 'buzzer', label: 'Foo' });
+		expect(view(state, B)?.widget).toEqual({ kind: 'buzzer', label: 'Bar' });
+		expect(view(state, C)).toBeNull();
+	});
+
+	it('drops prompts a newer one hides from everyone, and keeps the rest', () => {
+		const { state } = run(
+			initialManualState(),
+			[0, push(message('one'), [A, B])],
+			[1, push(message('two'), [C])],
+			[2, push(message('three'), [A, B])],
+		);
+		expect(state.prompts.map((p) => p.id)).toEqual([2, 3]);
+		const all = run(state, [3, push(message('four'))]).state;
+		expect(all.prompts.map((p) => p.id)).toEqual([4]);
+	});
+
+	it('takes input only for the prompt the player is shown', () => {
+		const { state } = run(
+			initialManualState(),
+			[0, push({ kind: 'buzzer' }, [A, B])],
+			[1, push(message('you are the imposter'), [B])],
+			[2, buzz(A, 2, 2)],
+			[3, input(B, { kind: 'buzz', at: 3 }, 3, 1)],
+		);
+		expect(state.prompts[0]?.buzz.presses.map((p) => p.userId)).toEqual([A]);
+	});
+
+	it('judges each buzzer on its own', () => {
+		const { state, wakeAt } = run(
+			initialManualState(),
+			[0, push({ kind: 'buzzer' }, [A])],
+			[0, push({ kind: 'buzzer' }, [B])],
+			[100, input(A, { kind: 'buzz', at: 100 }, 100, 1)],
+			[200, input(B, { kind: 'buzz', at: 200 }, 200, 2)],
+		);
+		expect(wakeAt).toBe(500);
+		const judged = run(state, [400, { type: 'tick' }]);
+		expect(judged.state.prompts.map((p) => p.buzz.winner)).toEqual([A, null]);
+		expect(judged.wakeAt).toBe(500);
+		const both = run(judged.state, [500, { type: 'tick' }]).state;
+		expect(both.prompts.map((p) => p.buzz.winner)).toEqual([A, B]);
+	});
+
+	it('clears one prompt or all of them', () => {
+		const { state } = run(
+			initialManualState(),
+			[0, push(message('a'), [A])],
+			[0, push(message('b'), [B])],
+		);
+		expect(run(state, [1, { type: 'clear', promptId: 1 }]).state.prompts.map((p) => p.id)).toEqual([
+			2,
+		]);
+		expect(run(state, [1, { type: 'clear' }]).state.prompts).toEqual([]);
+	});
+});
+
+describe('staged scenes', () => {
+	it('shows nothing until published, then replaces everything at once', () => {
+		const { state } = run(
+			initialManualState(),
+			[0, push({ kind: 'buzzer' })],
+			[1, { type: 'stage', widget: { kind: 'text', body: 'You are the imposter' }, targets: [A] }],
+			[
+				2,
+				{
+					type: 'stage',
+					widget: { kind: 'text-input', prompt: 'Describe it', maxLength: 50 },
+					targets: [B, C],
+				},
+			],
+		);
+		expect(state.staged).toHaveLength(2);
+		expect(view(state, A)?.widget.kind).toBe('buzzer');
+
+		const published = run(state, [3, { type: 'publish' }]).state;
+		expect(published.staged).toEqual([]);
+		expect(published.prompts.map((p) => p.id)).toEqual([2, 3]);
+		expect(view(published, A)?.widget).toEqual({ kind: 'text', body: 'You are the imposter' });
+		expect(view(published, C)?.widget.kind).toBe('text-input');
+	});
+
+	it('edits and removes staged prompts', () => {
+		const staged = run(initialManualState(), [
+			0,
+			{ type: 'stage', widget: { kind: 'buzzer' }, targets: 'all' },
+		]).state;
+		const edited = run(staged, [
+			1,
+			{ type: 'update-staged', stagedId: 1, widget: { kind: 'buzzer', label: 'Go' }, targets: [A] },
+		]).state;
+		expect(edited.staged).toEqual([
+			{ id: 1, widget: { kind: 'buzzer', label: 'Go' }, targets: [A] },
+		]);
+		expect(run(edited, [2, { type: 'unstage', stagedId: 1 }]).state.staged).toEqual([]);
+		expect(run(initialManualState(), [0, { type: 'publish' }]).state).toEqual(initialManualState());
 	});
 });

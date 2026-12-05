@@ -26,12 +26,15 @@ import {
  *             tags; for a tag row, the tags on it)
  *   select    columns: built-ins (players: name, id; tags: name, scope,
  *             value) or game-data keys
+ *   defaults  values for columns a row has no entry for
  */
 export interface Query {
 	from: 'players' | 'tags' | 'viewer-tags';
 	matching?: TagPattern;
 	with?: string;
 	select: readonly string[];
+	/** Values for columns a row has no entry for (a team that hasn't scored yet has 0). */
+	defaults?: Readonly<Record<string, DataValue>>;
 	orderBy?: readonly { key: string; dir: 'asc' | 'desc' }[];
 	limit?: number;
 }
@@ -121,6 +124,15 @@ export function runQuery(query: Query, viewer: Viewer, ctx: QueryContext): Row[]
 			rows = [...visibleTagsOf(viewer.id)].filter(tagPasses).map(tagRow);
 			break;
 		}
+	}
+
+	if (query.defaults) {
+		const defaults = query.defaults;
+		rows = rows.map((r) => {
+			const out = { ...r };
+			for (const [k, v] of Object.entries(defaults)) out[k] ??= v;
+			return out;
+		});
 	}
 
 	for (const { key, dir } of [...(query.orderBy ?? [])].reverse()) {

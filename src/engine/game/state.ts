@@ -1,5 +1,10 @@
 import type { UserId } from '../../protocol/topics';
-import { initialManualState, type ManualState, type Prompt } from '../segments/manual';
+import {
+	initialManualState,
+	type ManualState,
+	type Prompt,
+	type StagedPrompt,
+} from '../segments/manual';
 import type { InfoWidget } from './query';
 import { EMPTY_GRAPH, type TagDefinition, type TagGraph, type TagName } from './tags';
 
@@ -19,7 +24,17 @@ export type GameData = Readonly<Record<string, Readonly<Record<string, DataValue
 
 /** What one undo step restores. Undo reverts host actions, never players' answers. */
 export type UndoEntry =
-	| { label: string; restore: 'prompt'; prompt: Prompt | null }
+	/**
+	 * What's showing and staged. Prompts the action changed are restored as
+	 * they were (keeping answers given since); the rest are left as they are.
+	 */
+	| {
+			label: string;
+			restore: 'screens';
+			prompts: readonly Prompt[];
+			touched: readonly number[];
+			staged: readonly StagedPrompt[];
+	  }
 	| { label: string; restore: 'data'; data: GameData }
 	| {
 			label: string;
@@ -70,6 +85,7 @@ export const TEAM_SCORES_CARD: InfoWidget = {
 		from: 'tags',
 		matching: 'team::*',
 		select: ['value', 'score'],
+		defaults: { score: 0 },
 		orderBy: [{ key: 'score', dir: 'desc' }],
 	},
 };

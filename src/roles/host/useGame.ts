@@ -3,12 +3,14 @@ import {
 	gameViewFor,
 	initialGameState,
 	migrateSavedGame,
+	playerMatches,
 	reduceGame,
 	SAVED_GAME_VERSION,
 	scoreOf,
 	type GameAction,
 	type GameState,
 } from '../../engine/game';
+import { promptFor } from '../../engine/segments/manual';
 import { monotonicNow } from '../../lib/clock';
 import type { HostSession, HostSnapshot, ReceivedTyping } from '../../session/hostSession';
 import type { SessionStore } from '../../session/sessionStore';
@@ -165,18 +167,21 @@ export function useGame(
 		};
 	}, []);
 
-	const promptId = state.manual.prompt?.id;
 	const drafts = useMemo(() => {
 		const out = new Map<string, DraftStatus>();
 		for (const [id, t] of typing) {
-			if (t.promptId !== promptId) continue;
+			// Only drafts for the prompt the player is shown now count.
+			const shown = promptFor(state.manual, id, (uid, selector) =>
+				playerMatches(state, uid, selector),
+			);
+			if (t.promptId !== shown?.id) continue;
 			out.set(id, {
 				active: t.active && now - t.receivedAt < TYPING_TIMEOUT_MS,
 				unsent: t.unsent,
 			});
 		}
 		return out;
-	}, [typing, promptId, now]);
+	}, [typing, state, now]);
 
 	return { state, dispatch, drafts };
 }

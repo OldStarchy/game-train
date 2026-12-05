@@ -1,42 +1,59 @@
-import { initialManualState, type ManualState } from '../segments/manual';
+import { initialManualState, type ManualState, type Prompt } from '../segments/manual';
 import { initialGameState, subjectKey, type GameState } from './state';
 
-/** Saved-state formats. v1 was manual mode alone, with scores inside it. */
-export const SAVED_GAME_VERSION = 2;
+/**
+ * Saved-state formats:
+ * - v1: manual mode alone, with scores and undo inside it.
+ * - v2: game-level state; manual mode had a single `prompt`.
+ * - v3: manual mode has several live `prompts` and a staged scene.
+ */
+export const SAVED_GAME_VERSION = 3;
 
-interface ManualStateV1 extends ManualState {
+interface ManualStateV2 {
+	settings: ManualState['settings'];
+	nextPromptId: number;
+	prompt: Prompt | null;
+}
+
+interface ManualStateV1 extends ManualStateV2 {
 	scores?: Record<string, number>;
-	undo?: unknown;
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+	return typeof value === 'object' && value !== null;
+}
+
+function manualFromV2(old: ManualStateV2): ManualState {
+	return {
+		...initialManualState(old.settings),
+		nextPromptId: old.nextPromptId,
+		prompts: old.prompt ? [old.prompt] : [],
+	};
 }
 
 /**
- * Bring a saved game up to date, or null if it's unrecognisable. v1 scores
- * become `score` entries in game data; v1's undo stack is dropped (its
- * entries refer to a shape that no longer exists).
+ * Bring a saved game up to date, or null if it's unrecognisable. Older undo
+ * stacks are dropped: their entries refer to shapes that no longer exist.
+ * v1 scores become `score` entries in game data.
  */
 export function migrateSavedGame(saved: { v?: unknown; state?: unknown }): GameState | null {
+	const { v, state } = saved;
 	// Saved by this host device itself, so a shape check is enough.
-	if (
-		saved.v === SAVED_GAME_VERSION &&
-		typeof saved.state === 'object' &&
-		saved.state !== null &&
-		'manual' in saved.state &&
-		'tags' in saved.state
-	) {
-		return saved.state as GameState;
+	if (!isObject(state)) return null;
+	if (v === SAVED_GAME_VERSION && isObject(state.manual) && 'tags' in state) {
+		return state as unknown as GameState;
 	}
-	if (saved.v === 1 && typeof saved.state === 'object' && saved.state !== null) {
-		const old = saved.state as ManualStateV1;
+	if (v === 2 && isObject(state.manual) && 'tags' in state) {
+		const old = state as unknown as Omit<GameState, 'manual'> & { manual: ManualStateV2 };
+		return { ...old, manual: manualFromV2(old.manual), undo: [] };
+	}
+	if (v === 1) {
+		const old = state as unknown as ManualStateV1;
 		const data: Record<string, Record<string, number>> = {};
 		for (const [userId, score] of Object.entries(old.scores ?? {})) {
 			data[subjectKey({ player: userId })] = { score };
 		}
-		const manual: ManualState = {
-			...initialManualState(old.settings),
-			nextPromptId: old.nextPromptId,
-			prompt: old.prompt,
-		};
-		return { ...initialGameState(), manual, data };
+		return { ...initialGameState(), manual: manualFromV2(old), data };
 	}
 	return null;
 }

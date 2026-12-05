@@ -58,10 +58,19 @@ export function reduceGame(
 			});
 			if (result.state === state.manual) return { state };
 			const label = manualUndoLabel(action.action);
+			const before = state.manual;
 			const base =
 				label === null
 					? state
-					: withUndo(state, { label, restore: 'prompt', prompt: state.manual.prompt });
+					: withUndo(state, {
+							label,
+							restore: 'screens',
+							prompts: before.prompts,
+							touched: before.prompts
+								.filter((p) => !result.state.prompts.includes(p))
+								.map((p) => p.id),
+							staged: before.staged,
+						});
 			return {
 				state: { ...base, manual: result.state },
 				...(result.wakeAt !== undefined && { wakeAt: result.wakeAt }),
@@ -159,8 +168,10 @@ export function reduceGame(
 			if (!entry) return { state };
 			const undo = state.undo.slice(0, -1);
 			switch (entry.restore) {
-				case 'prompt':
-					return { state: { ...state, undo, manual: { ...state.manual, prompt: entry.prompt } } };
+				case 'screens':
+					return {
+						state: { ...state, undo, manual: restoreScreens(state.manual, entry) },
+					};
 				case 'data':
 					return { state: { ...state, undo, data: entry.data } };
 				case 'tags':
@@ -181,6 +192,24 @@ export function reduceGame(
 		default:
 			return assertNever(action);
 	}
+}
+
+/**
+ * Put back what was showing before a host action. Undo never reverts
+ * players' input, so answers given since are kept on restored prompts.
+ */
+function restoreScreens(
+	manual: GameState['manual'],
+	entry: Extract<UndoEntry, { restore: 'screens' }>,
+): GameState['manual'] {
+	const current = new Map(manual.prompts.map((p) => [p.id, p]));
+	const prompts = entry.prompts.map((p) => {
+		const now = current.get(p.id);
+		if (!now) return p;
+		if (!entry.touched.includes(p.id)) return now;
+		return { ...p, responses: { ...p.responses, ...now.responses } };
+	});
+	return { ...manual, prompts, staged: entry.staged };
 }
 
 function withUndo(state: GameState, entry: UndoEntry): GameState {

@@ -3,8 +3,9 @@ import type { UserId } from '../../../protocol/topics';
 import type { WidgetInput, WidgetSpec } from '../../../protocol/widgetSchemas';
 import type { ReducerContext, ReducerResult } from '../../context';
 import {
+	covers,
 	emptyBuzz,
-	isTargeted,
+	promptFor,
 	type BuzzPress,
 	type ManualSettings,
 	type ManualState,
@@ -19,27 +20,35 @@ export interface ManualContext extends ReducerContext {
 }
 
 export type ManualAction =
-	// Host actions
+	// Host actions on what's showing
+	/** Show a prompt now. Older prompts it fully hides are dropped. */
 	| { type: 'push'; widget: WidgetSpec; targets: Targets }
 	/**
-	 * Change what's showing (e.g. fix a typo) without starting a new prompt:
+	 * Change a live prompt (e.g. fix a typo) without starting a new one:
 	 * answers, drafts on players' devices and buzzes are kept. Must be the same
 	 * widget kind.
 	 */
-	| { type: 'update'; widget: WidgetSpec; targets: Targets }
-	| { type: 'clear' }
-	| { type: 'lock' }
+	| { type: 'update'; promptId: number; widget: WidgetSpec; targets: Targets }
+	/** Take one prompt down, or everything if no id is given. */
+	| { type: 'clear'; promptId?: number }
+	| { type: 'lock'; promptId: number }
 	/** Clear buzzes and re-open; the current winner (if any) is kept out. */
-	| { type: 'rearm' }
+	| { type: 'rearm'; promptId: number }
+	// Host actions on the next scene
+	| { type: 'stage'; widget: WidgetSpec; targets: Targets }
+	| { type: 'update-staged'; stagedId: number; widget: WidgetSpec; targets: Targets }
+	| { type: 'unstage'; stagedId: number }
+	/** Replace everything showing with the staged prompts, all at once. */
+	| { type: 'publish' }
 	| { type: 'settings'; settings: Partial<ManualSettings> }
 	// From devices and the clock
 	| { type: 'input'; from: UserId; promptId: number; input: WidgetInput; receivedAt: number }
 	| { type: 'tick' };
 
 /**
- * The undo label for a host action that changes what's showing, or null for
- * actions that aren't undone (player input, ticks, settings). The game keeps
- * the undo stack.
+ * The undo label for a host action that changes what's showing or staged, or
+ * null for actions that aren't undone (player input, ticks, settings). The
+ * game keeps the undo stack.
  */
 export function manualUndoLabel(action: ManualAction): string | null {
 	switch (action.type) {
@@ -48,11 +57,19 @@ export function manualUndoLabel(action: ManualAction): string | null {
 		case 'update':
 			return `edit ${action.widget.kind}`;
 		case 'clear':
-			return 'clear screen';
+			return action.promptId === undefined ? 'clear screens' : 'clear prompt';
 		case 'lock':
 			return 'lock answers';
 		case 'rearm':
 			return 're-arm buzzers';
+		case 'stage':
+			return `stage ${action.widget.kind}`;
+		case 'update-staged':
+			return `edit staged ${action.widget.kind}`;
+		case 'unstage':
+			return 'unstage';
+		case 'publish':
+			return 'publish scene';
 		case 'settings':
 		case 'input':
 		case 'tick':
@@ -62,6 +79,29 @@ export function manualUndoLabel(action: ManualAction): string | null {
 	}
 }
 
+function newPrompt(id: number, widget: WidgetSpec, targets: Targets, now: number): Prompt {
+	return { id, widget, targets, openedAt: now, locked: false, responses: {}, buzz: emptyBuzz() };
+}
+
+/** Replace the live prompt `id`, if it exists. */
+function withPrompt(
+	state: ManualState,
+	id: number,
+	change: (prompt: Prompt) => Prompt | null,
+): ManualState {
+	const prompt = state.prompts.find((p) => p.id === id);
+	if (!prompt) return state;
+	const next = change(prompt);
+	if (next === prompt) return state;
+	return {
+		...state,
+		prompts:
+			next === null
+				? state.prompts.filter((p) => p.id !== id)
+				: state.prompts.map((p) => (p.id === id ? next : p)),
+	};
+}
+
 export function reduceManual(
 	state: ManualState,
 	action: ManualAction,
@@ -69,51 +109,87 @@ export function reduceManual(
 ): ReducerResult<ManualState> {
 	switch (action.type) {
 		case 'push': {
-			const prompt: Prompt = {
-				id: state.nextPromptId,
-				widget: action.widget,
-				targets: action.targets,
-				openedAt: ctx.now,
-				locked: false,
-				responses: {},
-				buzz: emptyBuzz(),
-			};
-			return { state: { ...state, nextPromptId: state.nextPromptId + 1, prompt } };
-		}
-
-		case 'update': {
-			const prompt = state.prompt;
-			if (!prompt || prompt.widget.kind !== action.widget.kind) return { state };
+			const prompt = newPrompt(state.nextPromptId, action.widget, action.targets, ctx.now);
 			return {
 				state: {
 					...state,
-					prompt: {
-						...prompt,
-						widget: action.widget,
-						targets: action.targets,
-						responses: compatibleResponses(action.widget, prompt.responses),
-					},
+					nextPromptId: state.nextPromptId + 1,
+					prompts: [...state.prompts.filter((p) => !covers(action.targets, p.targets)), prompt],
 				},
 			};
 		}
 
+		case 'update':
+			return {
+				state: withPrompt(state, action.promptId, (prompt) =>
+					prompt.widget.kind !== action.widget.kind
+						? prompt
+						: {
+								...prompt,
+								widget: action.widget,
+								targets: action.targets,
+								responses: compatibleResponses(action.widget, prompt.responses),
+							},
+				),
+			};
+
 		case 'clear':
-			if (!state.prompt) return { state };
-			return { state: { ...state, prompt: null } };
+			if (action.promptId === undefined) {
+				return { state: state.prompts.length === 0 ? state : { ...state, prompts: [] } };
+			}
+			return { state: withPrompt(state, action.promptId, () => null) };
 
 		case 'lock':
-			if (!state.prompt || state.prompt.locked) return { state };
-			return { state: { ...state, prompt: { ...state.prompt, locked: true } } };
-
-		case 'rearm': {
-			const prompt = state.prompt;
-			if (prompt?.widget.kind !== 'buzzer') return { state };
-			const excluded = prompt.buzz.winner
-				? [...prompt.buzz.excluded, prompt.buzz.winner]
-				: prompt.buzz.excluded;
 			return {
-				state: { ...state, prompt: { ...prompt, locked: false, buzz: emptyBuzz(excluded) } },
+				state: withPrompt(state, action.promptId, (prompt) =>
+					prompt.locked ? prompt : { ...prompt, locked: true },
+				),
 			};
+
+		case 'rearm':
+			return {
+				state: withPrompt(state, action.promptId, (prompt) => {
+					if (prompt.widget.kind !== 'buzzer') return prompt;
+					const excluded = prompt.buzz.winner
+						? [...prompt.buzz.excluded, prompt.buzz.winner]
+						: prompt.buzz.excluded;
+					return { ...prompt, locked: false, buzz: emptyBuzz(excluded) };
+				}),
+			};
+
+		case 'stage':
+			return {
+				state: {
+					...state,
+					nextStagedId: state.nextStagedId + 1,
+					staged: [
+						...state.staged,
+						{ id: state.nextStagedId, widget: action.widget, targets: action.targets },
+					],
+				},
+			};
+
+		case 'update-staged': {
+			if (!state.staged.some((s) => s.id === action.stagedId)) return { state };
+			return {
+				state: {
+					...state,
+					staged: state.staged.map((s) =>
+						s.id === action.stagedId ? { ...s, widget: action.widget, targets: action.targets } : s,
+					),
+				},
+			};
+		}
+
+		case 'unstage':
+			if (!state.staged.some((s) => s.id === action.stagedId)) return { state };
+			return { state: { ...state, staged: state.staged.filter((s) => s.id !== action.stagedId) } };
+
+		case 'publish': {
+			if (state.staged.length === 0) return { state };
+			let id = state.nextPromptId;
+			const prompts = state.staged.map((s) => newPrompt(id++, s.widget, s.targets, ctx.now));
+			return { state: { ...state, prompts, staged: [], nextPromptId: id } };
 		}
 
 		case 'settings':
@@ -123,7 +199,7 @@ export function reduceManual(
 			return applyInput(state, action, ctx);
 
 		case 'tick':
-			return judge(state, ctx);
+			return judgeAll(state, ctx);
 
 		default:
 			return assertNever(action);
@@ -150,10 +226,10 @@ function applyInput(
 	action: Extract<ManualAction, { type: 'input' }>,
 	ctx: ManualContext,
 ): ReducerResult<ManualState> {
-	const prompt = state.prompt;
-	// Stale prompts, locked prompts and players who weren't asked are ignored.
+	// Only the prompt the player is being shown takes their input: stale,
+	// hidden and locked prompts, and players who weren't asked, are ignored.
+	const prompt = promptFor(state, action.from, ctx.matches);
 	if (!prompt || prompt.id !== action.promptId || prompt.locked) return { state };
-	if (!isTargeted(prompt, action.from, ctx.matches)) return { state };
 
 	const { input } = action;
 	switch (input.kind) {
@@ -178,12 +254,12 @@ function applyInput(
 				...(state.settings.trustTimestamps && input.error !== undefined && { error: input.error }),
 			};
 			const judgeAt = buzz.judgeAt ?? action.receivedAt + state.settings.buzzWindowMs;
-			const next: ManualState = {
-				...state,
-				prompt: { ...prompt, buzz: { ...buzz, presses: [...buzz.presses, press], judgeAt } },
-			};
+			const next = withPrompt(state, prompt.id, () => ({
+				...prompt,
+				buzz: { ...buzz, presses: [...buzz.presses, press], judgeAt },
+			}));
 			// Judge immediately if the window has somehow already passed.
-			if (buzz.winner === null && ctx.now >= judgeAt) return judge(next, ctx);
+			if (buzz.winner === null && ctx.now >= judgeAt) return judgeAll(next, ctx);
 			return buzz.winner === null ? { state: next, wakeAt: judgeAt } : { state: next };
 		}
 		case 'text':
@@ -209,20 +285,31 @@ function withResponse(
 	response: Prompt['responses'][string],
 ): ReducerResult<ManualState> {
 	return {
-		state: {
-			...state,
-			prompt: { ...prompt, responses: { ...prompt.responses, [from]: response } },
-		},
+		state: withPrompt(state, prompt.id, () => ({
+			...prompt,
+			responses: { ...prompt.responses, [from]: response },
+		})),
 	};
 }
 
-/** Award the buzz to the earliest press once the judging window has passed. */
-function judge(state: ManualState, ctx: ReducerContext): ReducerResult<ManualState> {
-	const prompt = state.prompt;
-	if (!prompt || prompt.widget.kind !== 'buzzer') return { state };
+/** Judge every live buzzer whose window has passed; wake for the next one. */
+function judgeAll(state: ManualState, ctx: ReducerContext): ReducerResult<ManualState> {
+	let wakeAt: number | undefined;
+	let next = state;
+	for (const prompt of state.prompts) {
+		const result = judge(prompt, ctx);
+		if (result.wakeAt !== undefined) wakeAt = Math.min(wakeAt ?? Infinity, result.wakeAt);
+		if (result.prompt !== prompt) next = withPrompt(next, prompt.id, () => result.prompt);
+	}
+	return wakeAt === undefined ? { state: next } : { state: next, wakeAt };
+}
+
+/** Award a buzz to the earliest press once its judging window has passed. */
+function judge(prompt: Prompt, ctx: ReducerContext): { prompt: Prompt; wakeAt?: number } {
+	if (prompt.widget.kind !== 'buzzer') return { prompt };
 	const { buzz } = prompt;
-	if (buzz.winner !== null || buzz.judgeAt === null) return { state };
-	if (ctx.now < buzz.judgeAt) return { state, wakeAt: buzz.judgeAt };
+	if (buzz.winner !== null || buzz.judgeAt === null) return { prompt };
+	if (ctx.now < buzz.judgeAt) return { prompt, wakeAt: buzz.judgeAt };
 
 	let best: BuzzPress | undefined;
 	for (const p of buzz.presses) {
@@ -235,8 +322,8 @@ function judge(state: ManualState, ctx: ReducerContext): ReducerResult<ManualSta
 			best = p;
 		}
 	}
-	if (best === undefined) return { state };
-	return { state: { ...state, prompt: { ...prompt, buzz: { ...buzz, winner: best.userId } } } };
+	if (best === undefined) return { prompt };
+	return { prompt: { ...prompt, buzz: { ...buzz, winner: best.userId } } };
 }
 
 function clamp(value: number, min: number, max: number): number {

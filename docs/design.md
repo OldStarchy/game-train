@@ -411,6 +411,18 @@ viewer's team, their other visible tags, and team scores. Each block is
 computed per device; the whole layout is re-sent only when that device's
 result changes.
 
+**Several prompts at once, and scenes.** Manual mode keeps a list of live
+prompts, each with its own targets, answers and buzzer. Each player sees the
+newest prompt aimed at them, so "you are the imposter" can go to one player
+while the others get a question, and only that prompt takes their input.
+Showing a prompt drops older ones it hides from everyone they were for (a
+prompt for everyone replaces all of them; selector targets only replace the
+same selector, since who they reach can change). The host can also stage
+prompts as the **next scene** and publish them together, like a streaming
+tool's scene switch: publishing replaces everything showing, and players not
+in the scene see nothing. Undo restores what was showing and staged, keeping
+answers given since.
+
 The host evaluates each info widget **per device**, as the viewer: tags that
 device can't see behave as if they don't exist (so "players with `traitor`"
 is empty for non-traitors) and private data keys are left out. A widget only
@@ -624,8 +636,9 @@ The authoritative list is `layers` in `eslint.config.js`.
    Done so far: game-level state (saved state v2; v1 saves are migrated,
    scores becoming game data), tags with visibility and scopes, selectors
    (manual mode can target `team::red & !captain`), game data, info widgets
-   with `matching`/`with` queries, layouts, and host controls for teams, team
-   points and tags.
+   with `matching`/`with` queries and column defaults, layouts, several live
+   prompts with staged scenes (saved state v3), and host controls for teams,
+   team points and tags.
 5. **Presets and wizards:** buzzer quiz, Noise Boys, prompt-and-vote;
    programme save/share; screen and audience roles; parties and host
    handover; Twitch sign-in.
@@ -683,3 +696,4 @@ The authoritative list is `layers` in `eslint.config.js`.
 | 2026-12-06 | Queries distinguish `matching` (filter tags by name, for tag sources) from `with` (filter subjects by the tags they carry). `viewer-tags` lists the viewing device's own visible tags.                                      |
 | 2026-12-06 | A device's view is a layout: standing info blocks plus the current prompt (protocol v4). Info widgets have a title, headings and an optional one-line template.                                                             |
 | 2026-12-06 | Scores, tags and undo live in game-level state, not in manual mode; saved state is versioned (v2) and older saves are migrated. Undo covers host actions of every kind, never players' input.                               |
+| 2026-12-06 | Manual mode shows several prompts at once (each player sees the newest aimed at them) and can stage a scene to publish together, replacing everything showing. Saved state v3.                                              |

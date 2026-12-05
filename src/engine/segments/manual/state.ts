@@ -4,7 +4,8 @@ import type { WidgetSpec } from '../../../protocol/widgetSchemas';
 /**
  * Manual mode: the host's improvisation toolkit. The host pushes any widget
  * to everyone, chosen players or a selector, collects responses and judges
- * buzzers. Scores, tags and undo belong to the game (`engine/game`), which
+ * buzzers. Different players can be shown different prompts at once, and a
+ * set of prompts can be staged and published together as a scene. Scores, tags and undo belong to the game (`engine/game`), which
  * runs this as a round type.
  */
 
@@ -61,17 +62,33 @@ export interface Prompt {
 	buzz: BuzzState;
 }
 
+/** A prompt prepared for the next scene, not yet shown to anyone. */
+export interface StagedPrompt {
+	id: number;
+	widget: WidgetSpec;
+	targets: Targets;
+}
+
 export interface ManualState {
 	settings: ManualSettings;
 	nextPromptId: number;
-	prompt: Prompt | null;
+	/**
+	 * What's showing, oldest first. Several can be live at once for different
+	 * players; each player sees the newest one that targets them.
+	 */
+	prompts: readonly Prompt[];
+	/** The next scene: prompts the host is preparing to publish together. */
+	staged: readonly StagedPrompt[];
+	nextStagedId: number;
 }
 
 export function initialManualState(settings: Partial<ManualSettings> = {}): ManualState {
 	return {
 		settings: { ...DEFAULT_SETTINGS, ...settings },
 		nextPromptId: 1,
-		prompt: null,
+		prompts: [],
+		staged: [],
+		nextStagedId: 1,
 	};
 }
 
@@ -82,9 +99,40 @@ export function emptyBuzz(excluded: readonly UserId[] = []): BuzzState {
 /** Resolves a tag selector for a player; supplied by the game. */
 export type SelectorMatcher = (userId: UserId, selector: string) => boolean;
 
-export function isTargeted(prompt: Prompt, userId: UserId, matches: SelectorMatcher): boolean {
+export function isTargeted(
+	prompt: { targets: Targets },
+	userId: UserId,
+	matches: SelectorMatcher,
+): boolean {
 	const { targets } = prompt;
 	if (targets === 'all') return true;
 	if ('selector' in targets) return matches(userId, targets.selector);
 	return targets.includes(userId);
+}
+
+/** The prompt a player sees: the newest live prompt that targets them. */
+export function promptFor(
+	state: ManualState,
+	userId: UserId,
+	matches: SelectorMatcher,
+): Prompt | null {
+	for (let i = state.prompts.length - 1; i >= 0; i--) {
+		const prompt = state.prompts[i];
+		if (prompt && isTargeted(prompt, userId, matches)) return prompt;
+	}
+	return null;
+}
+
+/**
+ * Whether `newer` certainly hides `older` from everyone it targets, whatever
+ * tags players hold. Selector targets can change who they reach, so they're
+ * never assumed to cover anything but themselves.
+ */
+export function covers(newer: Targets, older: Targets): boolean {
+	if (newer === 'all') return true;
+	if (older === 'all') return false;
+	if ('selector' in newer || 'selector' in older) {
+		return 'selector' in newer && 'selector' in older && newer.selector === older.selector;
+	}
+	return older.every((id) => newer.includes(id));
 }

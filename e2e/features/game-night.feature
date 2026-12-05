@@ -69,3 +69,19 @@ Feature: Game night
     And the host gives "Bob" the tag "traitor"
     Then "Bob" sees that they are "traitor"
     But "Alice" cannot see "traitor"
+
+  Scenario: Different players see different things at the same time
+    When the host shows a buzzer to "Alice"
+    And the host shows the message "You are the imposter" to "Bob"
+    Then "Alice"'s buzzer says "BUZZ"
+    And "Bob" sees "You are the imposter"
+
+  Scenario: The host prepares a scene and publishes it all at once
+    When the host shows a buzzer
+    And the host adds the message "You are the imposter" for "Bob" to the next scene
+    And the host adds a buzzer for "Alice" to the next scene
+    Then "Bob"'s buzzer says "BUZZ"
+    But "Bob" cannot see "You are the imposter"
+    When the host publishes the scene
+    Then "Bob" sees "You are the imposter"
+    And "Alice"'s buzzer says "BUZZ"

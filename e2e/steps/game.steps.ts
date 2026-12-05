@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { expectConnected } from './gameNight';
 import { Given, Then, When } from './fixtures';
@@ -250,4 +251,48 @@ Then('{string} sees that they are {string}', async ({ game }, name: string, tag:
 
 Then('{string} cannot see {string}', async ({ game }, name: string, text: string) => {
 	await expect(game.player(name).getByText(text)).toHaveCount(0);
+});
+
+// --- Different prompts for different players ----------------------------------------
+
+/** Fill the composer with a buzzer or a message for one player. */
+async function compose(page: Page, kind: 'Buzzer' | 'Message', name: string, text?: string) {
+	await page.getByRole('tab', { name: kind }).click();
+	if (text !== undefined) await page.getByLabel('Message', { exact: true }).fill(text);
+	await page.getByRole('radio', { name: 'Choose players' }).click();
+	const targets = page.locator('fieldset.targets');
+	// The composer remembers who was chosen last time.
+	const chosen = targets.locator('.chip[aria-pressed="true"]');
+	while ((await chosen.count()) > 0) await chosen.first().click();
+	await targets.getByRole('button', { name }).click();
+}
+
+When('the host shows a buzzer to {string}', async ({ game }, name: string) => {
+	await compose(game.host, 'Buzzer', name);
+	await game.host.getByRole('button', { name: 'Show buzzer' }).click();
+});
+
+When(
+	'the host shows the message {string} to {string}',
+	async ({ game }, text: string, name: string) => {
+		await compose(game.host, 'Message', name, text);
+		await game.host.getByRole('button', { name: 'Show message' }).click();
+	},
+);
+
+When(
+	'the host adds the message {string} for {string} to the next scene',
+	async ({ game }, text: string, name: string) => {
+		await compose(game.host, 'Message', name, text);
+		await game.host.getByRole('button', { name: 'Add to next scene' }).click();
+	},
+);
+
+When('the host adds a buzzer for {string} to the next scene', async ({ game }, name: string) => {
+	await compose(game.host, 'Buzzer', name);
+	await game.host.getByRole('button', { name: 'Add to next scene' }).click();
+});
+
+When('the host publishes the scene', async ({ game }) => {
+	await game.host.getByRole('button', { name: /^Publish scene/ }).click();
 });

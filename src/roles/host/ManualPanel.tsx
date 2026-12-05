@@ -3,10 +3,12 @@ import type { DraftStatus } from './useGame';
 import { playerMatches, selectorError, type GameAction, type GameState } from '../../engine/game';
 import {
 	isTargeted,
+	promptFor,
 	rankBuzzes,
 	type BuzzRank,
 	type ManualAction,
 	type Prompt,
+	type StagedPrompt,
 	type Targets,
 } from '../../engine/segments/manual';
 import { assertNever } from '../../lib/assertNever';
@@ -28,6 +30,12 @@ const KIND_LABELS: Record<WidgetKind, string> = {
 
 type Award = (userId: string, points?: number) => void;
 
+/** What the composer is editing: a live prompt, a staged one, or nothing (new). */
+type Editing =
+	| { token: number; kind: 'live'; id: number }
+	| { token: number; kind: 'staged'; id: number }
+	| null;
+
 /** The host's improvisation toolkit: show anything on players' screens and score it. */
 export function ManualPanel({
 	state,
@@ -41,15 +49,21 @@ export function ManualPanel({
 	drafts: ReadonlyMap<string, DraftStatus>;
 }) {
 	const lastUndo = state.undo.at(-1);
-	const prompt = state.manual.prompt;
-	// Editing loads what's showing into the composer. Each edit gets a fresh
-	// composer (keyed by `token`) so its fields start from the current widget.
-	const [editing, setEditing] = useState<{ token: number; promptId: number } | null>(null);
-	const editingPrompt = editing && prompt?.id === editing.promptId ? prompt : null;
+	const { prompts, staged } = state.manual;
+	// Editing loads a prompt into the composer. Each edit gets a fresh composer
+	// (keyed by `token`) so its fields start from that prompt.
+	const [editing, setEditing] = useState<Editing>(null);
+	const editingSource =
+		editing?.kind === 'live'
+			? prompts.find((p) => p.id === editing.id)
+			: editing?.kind === 'staged'
+				? staged.find((p) => p.id === editing.id)
+				: undefined;
 	const manual = (action: ManualAction) => {
 		dispatch({ type: 'manual', action });
 	};
 	const matches = (userId: string, selector: string) => playerMatches(state, userId, selector);
+	const shownTo = (userId: string) => promptFor(state.manual, userId, matches);
 	const award: Award = (userId, points = 1) => {
 		const name = players.find((p) => p.userId === userId)?.name ?? 'Someone';
 		dispatch({
@@ -59,7 +73,9 @@ export function ManualPanel({
 			label: `${points > 0 ? '+' : ''}${points} ${name}`,
 		});
 	};
-	const targeted = prompt ? players.filter((p) => isTargeted(prompt, p.userId, matches)) : [];
+	const edit = (kind: 'live' | 'staged', id: number) => {
+		setEditing((prev) => ({ token: (prev?.token ?? 0) + 1, kind, id }));
+	};
 	return (
 		<section className="stack-lg panel">
 			<div className="row">
@@ -75,27 +91,59 @@ export function ManualPanel({
 					{lastUndo ? `Undo ${lastUndo.label}` : 'Undo'}
 				</button>
 			</div>
-			{prompt && (
-				<NowShowing
-					prompt={prompt}
+			{prompts.length > 0 && (
+				<div className="stack">
+					<div className="row">
+						<h3>Showing now</h3>
+						<button
+							type="button"
+							className="secondary small"
+							onClick={() => {
+								manual({ type: 'clear' });
+							}}
+						>
+							Clear screens
+						</button>
+					</div>
+					{prompts.map((prompt) => (
+						<NowShowing
+							key={prompt.id}
+							prompt={prompt}
+							players={players}
+							seenBy={players.filter((p) => shownTo(p.userId)?.id === prompt.id)}
+							drafts={drafts}
+							dispatch={manual}
+							award={award}
+							onEdit={() => {
+								edit('live', prompt.id);
+							}}
+						/>
+					))}
+				</div>
+			)}
+			{staged.length > 0 && (
+				<NextScene
+					staged={staged}
 					players={players}
-					targeted={targeted}
+					matches={matches}
 					drafts={drafts}
 					dispatch={manual}
-					award={award}
-					onEdit={(promptId) => {
-						setEditing({ token: Date.now(), promptId });
+					onEdit={(id) => {
+						edit('staged', id);
 					}}
 				/>
 			)}
 			<Composer
 				key={editing?.token ?? 'new'}
 				players={players}
-				current={prompt}
-				currentTargeted={targeted}
-				editing={editingPrompt}
+				editing={
+					editingSource && editing
+						? { kind: editing.kind, id: editing.id, source: editingSource }
+						: null
+				}
 				drafts={drafts}
 				matches={matches}
+				shownTo={shownTo}
 				dispatch={manual}
 				onStopEditing={() => {
 					setEditing(null);
@@ -105,12 +153,152 @@ export function ManualPanel({
 	);
 }
 
-/** How the panel describes who a prompt is shown to. */
-function describeTargets(targets: Targets, targeted: readonly PanelPlayer[]): string {
+function selectorOf(targets: Targets): string | null {
+	return targets !== 'all' && 'selector' in targets ? targets.selector : null;
+}
+
+/** How the panel describes who a prompt is for. */
+function describeTargets(
+	targets: Targets,
+	players: readonly PanelPlayer[],
+	matches: (userId: string, selector: string) => boolean,
+): string {
 	if (targets === 'all') return 'everyone';
-	const names = targeted.length > 0 ? targeted.map((p) => p.name).join(', ') : 'nobody yet';
-	if ('selector' in targets) return `${targets.selector} (${names})`;
-	return names;
+	const names = (list: readonly PanelPlayer[]) =>
+		list.length > 0 ? list.map((p) => p.name).join(', ') : 'nobody yet';
+	if ('selector' in targets) {
+		return `${targets.selector} (${names(players.filter((p) => matches(p.userId, targets.selector)))})`;
+	}
+	return names(players.filter((p) => targets.includes(p.userId)));
+}
+
+/**
+ * Players who'd lose text they've typed but not sent if `targets` were shown
+ * something new: their current prompt is an open question with an unsent draft.
+ */
+function playersWithUnsentText(
+	targets: Targets,
+	players: readonly PanelPlayer[],
+	drafts: ReadonlyMap<string, DraftStatus>,
+	matches: (userId: string, selector: string) => boolean,
+	shownTo: (userId: string) => Prompt | null,
+): PanelPlayer[] {
+	return players.filter((p) => {
+		const shown = shownTo(p.userId);
+		return (
+			shown?.widget.kind === 'text-input' &&
+			!shown.locked &&
+			drafts.get(p.userId)?.unsent === true &&
+			isTargeted({ targets }, p.userId, matches)
+		);
+	});
+}
+
+// ---------------------------------------------------------------------------
+// Next scene
+// ---------------------------------------------------------------------------
+
+/** Prompts staged to be published together, replacing everything showing. */
+function NextScene({
+	staged,
+	players,
+	matches,
+	drafts,
+	dispatch,
+	onEdit,
+}: {
+	staged: readonly StagedPrompt[];
+	players: readonly PanelPlayer[];
+	matches: (userId: string, selector: string) => boolean;
+	drafts: ReadonlyMap<string, DraftStatus>;
+	dispatch: (action: ManualAction) => void;
+	onEdit: (stagedId: number) => void;
+}) {
+	const [confirming, setConfirming] = useState(false);
+	// Publishing replaces every screen, so anyone's unsent text would be lost.
+	const atRisk = players.filter((p) => drafts.get(p.userId)?.unsent === true);
+	const publish = (confirmed: boolean) => {
+		if (atRisk.length > 0 && !confirmed) {
+			setConfirming(true);
+			return;
+		}
+		dispatch({ type: 'publish' });
+		setConfirming(false);
+	};
+	return (
+		<div className="card stack scene" aria-labelledby="next-scene-heading">
+			<h3 id="next-scene-heading">Next scene</h3>
+			<p className="muted small">
+				Publishing replaces everything showing. Players not in the scene see nothing.
+			</p>
+			<ul className="results">
+				{staged.map((s) => (
+					<li key={s.id}>
+						<span className="name">{describe(s.widget)}</span>
+						<span className="muted">to {describeTargets(s.targets, players, matches)}</span>
+						<span className="actions">
+							<button
+								type="button"
+								className="secondary small"
+								onClick={() => {
+									onEdit(s.id);
+								}}
+							>
+								Edit
+							</button>
+							<button
+								type="button"
+								className="secondary small"
+								aria-label={`Remove ${describe(s.widget)} from the scene`}
+								onClick={() => {
+									dispatch({ type: 'unstage', stagedId: s.id });
+								}}
+							>
+								Remove
+							</button>
+						</span>
+					</li>
+				))}
+			</ul>
+			{confirming ? (
+				<div className="confirm stack" role="alert">
+					<p>
+						{atRisk.map((p) => p.name).join(', ')} {atRisk.length === 1 ? 'has' : 'have'} typed an
+						answer but not sent it. Publishing will discard it.
+					</p>
+					<div className="actions">
+						<button
+							type="button"
+							className="danger"
+							onClick={() => {
+								publish(true);
+							}}
+						>
+							Publish anyway
+						</button>
+						<button
+							type="button"
+							className="secondary"
+							onClick={() => {
+								setConfirming(false);
+							}}
+						>
+							Cancel
+						</button>
+					</div>
+				</div>
+			) : (
+				<button
+					type="button"
+					onClick={() => {
+						publish(false);
+					}}
+				>
+					Publish scene ({staged.length})
+				</button>
+			)}
+		</div>
+	);
 }
 
 // ---------------------------------------------------------------------------
@@ -120,7 +308,7 @@ function describeTargets(targets: Targets, targeted: readonly PanelPlayer[]): st
 function NowShowing({
 	prompt,
 	players,
-	targeted,
+	seenBy,
 	drafts,
 	dispatch,
 	award,
@@ -128,22 +316,33 @@ function NowShowing({
 }: {
 	prompt: Prompt;
 	players: readonly PanelPlayer[];
-	targeted: readonly PanelPlayer[];
+	/** Players for whom this is the newest prompt aimed at them. */
+	seenBy: readonly PanelPlayer[];
 	drafts: ReadonlyMap<string, DraftStatus>;
 	dispatch: (action: ManualAction) => void;
 	award: Award;
-	onEdit: (promptId: number) => void;
+	onEdit: () => void;
 }) {
 	const nameOf = (id: string) => players.find((p) => p.userId === id)?.name ?? 'Someone';
 	const { widget } = prompt;
+	const targeted = seenBy;
+	const audience =
+		prompt.targets === 'all' && seenBy.length === players.length
+			? 'everyone'
+			: seenBy.length > 0
+				? seenBy.map((p) => p.name).join(', ')
+				: 'nobody (newer prompts cover everyone it was for)';
 
 	return (
-		<div className="card stack">
+		<div className="card stack showing">
 			<div className="row">
 				<p>
-					<span className="muted">Showing </span>
 					<strong>{describe(widget)}</strong>
-					<span className="muted"> to {describeTargets(prompt.targets, targeted)}</span>
+					<span className="muted">
+						{' '}
+						to {audience}
+						{selectorOf(prompt.targets) !== null && ` · ${selectorOf(prompt.targets) ?? ''}`}
+					</span>
 				</p>
 			</div>
 
@@ -215,29 +414,23 @@ function NowShowing({
 						className="secondary"
 						disabled={prompt.locked}
 						onClick={() => {
-							dispatch({ type: 'lock' });
+							dispatch({ type: 'lock', promptId: prompt.id });
 						}}
 					>
 						{prompt.locked ? 'Locked' : 'Lock answers'}
 					</button>
 				)}
-				<button
-					type="button"
-					className="secondary"
-					onClick={() => {
-						onEdit(prompt.id);
-					}}
-				>
+				<button type="button" className="secondary" onClick={onEdit}>
 					Edit
 				</button>
 				<button
 					type="button"
 					className="secondary"
 					onClick={() => {
-						dispatch({ type: 'clear' });
+						dispatch({ type: 'clear', promptId: prompt.id });
 					}}
 				>
-					Clear screens
+					Take down
 				</button>
 			</div>
 		</div>
@@ -312,7 +505,7 @@ function BuzzResults({
 						type="button"
 						className="secondary"
 						onClick={() => {
-							dispatch({ type: 'rearm' });
+							dispatch({ type: 'rearm', promptId: prompt.id });
 						}}
 					>
 						Wrong: let others buzz
@@ -355,16 +548,6 @@ function describe(widget: WidgetSpec): string {
 // ---------------------------------------------------------------------------
 // Composer
 // ---------------------------------------------------------------------------
-
-/** Players who would lose text they've typed but not sent if the prompt were replaced. */
-function playersWithUnsentText(
-	prompt: Prompt | null,
-	targeted: readonly PanelPlayer[],
-	drafts: ReadonlyMap<string, DraftStatus>,
-): PanelPlayer[] {
-	if (prompt?.widget.kind !== 'text-input' || prompt.locked) return [];
-	return targeted.filter((p) => drafts.get(p.userId)?.unsent === true);
-}
 
 type TargetMode = 'all' | 'players' | 'selector';
 
@@ -422,7 +605,7 @@ function targetsFrom(f: ComposerFields): { targets: Targets } | { error: string 
 }
 
 /** Composer fields that recreate what a prompt is showing. */
-function fieldsFrom(prompt: Prompt): ComposerFields {
+function fieldsFrom(prompt: { widget: WidgetSpec; targets: Targets }): ComposerFields {
 	const w = prompt.widget;
 	const targets = targetFieldsFrom(prompt.targets);
 	switch (w.kind) {
@@ -483,29 +666,26 @@ function buildWidget(f: ComposerFields): WidgetSpec | null {
 
 function Composer({
 	players,
-	current,
-	currentTargeted,
 	editing,
 	drafts,
 	matches,
+	shownTo,
 	dispatch,
 	onStopEditing,
 }: {
 	players: readonly PanelPlayer[];
-	/** What's showing now, if anything. */
-	current: Prompt | null;
-	/** Players the current prompt is shown to. */
-	currentTargeted: readonly PanelPlayer[];
+	/** Set when the host chose to edit a live or staged prompt. */
+	editing: { kind: 'live' | 'staged'; id: number; source: Prompt | StagedPrompt } | null;
+	drafts: ReadonlyMap<string, DraftStatus>;
 	/** Whether a player matches a tag selector. */
 	matches: (userId: string, selector: string) => boolean;
-	/** Set when the host chose to edit what's showing. */
-	editing: Prompt | null;
-	drafts: ReadonlyMap<string, DraftStatus>;
+	/** The prompt a player is shown now. */
+	shownTo: (userId: string) => Prompt | null;
 	dispatch: (action: ManualAction) => void;
 	onStopEditing: () => void;
 }) {
 	const [fields, setFields] = useState<ComposerFields>(() =>
-		editing ? fieldsFrom(editing) : BLANK,
+		editing ? fieldsFrom(editing.source) : BLANK,
 	);
 	// Set when showing something new would discard players' unsent text.
 	const [confirming, setConfirming] = useState<readonly PanelPlayer[] | null>(null);
@@ -524,19 +704,19 @@ function Composer({
 			: null;
 	const canSend = widget !== null && targets !== null;
 	// Updating keeps answers and drafts, so it's only offered for the same kind of widget.
-	const canUpdate = canSend && current?.widget.kind === kind;
+	const canUpdate = canSend && editing?.kind === 'live' && editing.source.widget.kind === kind;
 	const label = KIND_LABELS[kind].toLowerCase();
 
 	function update() {
 		if (!widget || !targets || !canUpdate) return;
-		dispatch({ type: 'update', widget, targets });
+		dispatch({ type: 'update', promptId: editing.id, widget, targets });
 		setConfirming(null);
 		onStopEditing();
 	}
 
 	function showNew(confirmed: boolean) {
 		if (!widget || !targets) return;
-		const atRisk = playersWithUnsentText(current, currentTargeted, drafts);
+		const atRisk = playersWithUnsentText(targets, players, drafts, matches, shownTo);
 		if (atRisk.length > 0 && !confirmed) {
 			setConfirming(atRisk);
 			return;
@@ -546,9 +726,22 @@ function Composer({
 		onStopEditing();
 	}
 
+	function stage() {
+		if (!widget || !targets) return;
+		if (editing?.kind === 'staged') {
+			dispatch({ type: 'update-staged', stagedId: editing.id, widget, targets });
+		} else {
+			dispatch({ type: 'stage', widget, targets });
+		}
+		setConfirming(null);
+		onStopEditing();
+		if (!editing) setFields((f) => ({ ...f, prompt: '', body: '', options: '' }));
+	}
+
 	function submit(e: SubmitEvent) {
 		e.preventDefault();
-		if (editing) update();
+		if (editing?.kind === 'live') update();
+		else if (editing?.kind === 'staged') stage();
 		else showNew(false);
 	}
 
@@ -565,7 +758,9 @@ function Composer({
 			{editing && (
 				<div className="row">
 					<p>
-						<strong>Editing what's showing</strong>
+						<strong>
+							{editing.kind === 'live' ? "Editing what's showing" : 'Editing the next scene'}
+						</strong>
 					</p>
 					<button type="button" className="link" onClick={onStopEditing}>
 						Cancel
@@ -768,7 +963,7 @@ function Composer({
 						</button>
 					</div>
 				</div>
-			) : editing ? (
+			) : editing?.kind === 'live' ? (
 				<div className="actions">
 					<button type="submit" disabled={!canUpdate}>
 						Update (keep answers)
@@ -784,10 +979,19 @@ function Composer({
 						Show as new
 					</button>
 				</div>
-			) : (
+			) : editing?.kind === 'staged' ? (
 				<button type="submit" disabled={!canSend}>
-					Show {label}
+					Save to next scene
 				</button>
+			) : (
+				<div className="actions">
+					<button type="submit" disabled={!canSend}>
+						Show {label}
+					</button>
+					<button type="button" className="secondary" disabled={!canSend} onClick={stage}>
+						Add to next scene
+					</button>
+				</div>
 			)}
 		</form>
 	);

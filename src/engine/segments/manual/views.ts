@@ -3,7 +3,7 @@ import type { PromptBlock } from '../../../protocol/messages';
 import type { UserId } from '../../../protocol/topics';
 import type { WidgetState } from '../../../protocol/widgetSchemas';
 import {
-	isTargeted,
+	promptFor,
 	type BuzzState,
 	type ManualState,
 	type Prompt,
@@ -11,16 +11,16 @@ import {
 } from './state';
 
 /**
- * The prompt block one device should show, or null if it isn't being asked
- * anything. Contains only that device's own response and buzz result.
+ * The prompt block one device should show (the newest prompt targeting it),
+ * or null if it isn't being asked anything. Contains only that device's own response and buzz result.
  */
 export function manualPromptBlock(
 	state: ManualState,
 	userId: UserId,
 	matches: SelectorMatcher,
 ): PromptBlock | null {
-	const prompt = state.prompt;
-	if (!prompt || !isTargeted(prompt, userId, matches)) return null;
+	const prompt = promptFor(state, userId, matches);
+	if (!prompt) return null;
 	return {
 		kind: 'prompt',
 		promptId: prompt.id,
