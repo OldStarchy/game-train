@@ -128,6 +128,7 @@ code {
 /* Controls */
 
 input,
+select,
 button {
 	font: inherit;
 	font-size: 1.15rem;
@@ -857,4 +858,15 @@ ul.chips,
 
 .phone-preview > .widget {
 	flex: 1;
+}
+
+select {
+	font-size: 1rem;
+	min-height: 2.5rem;
+	padding: 0.4rem 0.6rem;
+}
+
+/* A heading with a control beside it. */
+.row:has(> h2, > h3) {
+	align-items: center;
 }
