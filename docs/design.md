@@ -40,18 +40,21 @@ changes, update this file in the same PR.
 
 ## Concepts
 
-| Term             | Meaning                                                                                                                   |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| **Profile**      | A person's display name and optional avatar. Stored locally and mirrored to Supabase under their anonymous user id.       |
-| **Party**        | A persistent group of people playing together over an evening (the Discord call, the lounge room). Survives across games. |
-| **Room**         | One running game within a party. Has a join code, a host, and a programme.                                                |
-| **Host**         | The device currently running the engine for a room. Holds the _host lease_.                                               |
-| **Role**         | What a connected device is in a room: `host`, `player`, `screen`, `audience`, `moderator`.                                |
-| **Programme**    | The full script of a game: an ordered list of segments plus settings. Pure data (JSON).                                   |
-| **Segment**      | One part of a programme (a round, an intro, a scoreboard reveal). Each segment has a _segment type_.                      |
-| **Segment type** | A module implementing one format: `manual`, `buzzer-quiz`, `category-board`, `noise-boys`, `prompt-and-vote`, …           |
-| **Widget**       | A UI primitive a phone can render: text, buzzer, text input, choice, vote, colour/pattern flash, secret card, timer.      |
-| **View**         | What one device should be showing right now: a tree of widgets, computed by the engine per device.                        |
+| Term               | Meaning                                                                                                                                                                 |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Profile**        | A person's display name and optional avatar. Stored locally and mirrored to Supabase under their anonymous user id.                                                     |
+| **Party**          | A persistent group of people playing together over an evening (the Discord call, the lounge room). Survives across games.                                               |
+| **Room**           | One running game within a party. Has a join code, a host, and a programme.                                                                                              |
+| **Host**           | The device currently running the engine for a room. Holds the _host lease_.                                                                                             |
+| **Device role**    | What a connected device is in a room: `host`, `player`, `screen`, `audience`, `moderator`. Fixed by how it joined.                                                      |
+| **Team**           | An optional group of players within a game. Players can be on one team or none; the host can reassign at any time.                                                      |
+| **Game role**      | A part in the game (traitor, captain, judge, "the one who knows the rule"), defined by the programme and held by players or teams. Can change between or during rounds. |
+| **Programme**      | The full script of a game: its game roles, its round templates, and a schedule. Pure data (JSON).                                                                       |
+| **Segment type**   | Code implementing one round format: `manual`, `buzzer-quiz`, `category-board`, `noise-boys`, `prompt-and-vote`, … Takes parameters.                                     |
+| **Round template** | A segment type with parameters filled in, plus which game roles the round needs and how they're assigned. Defined by the programme.                                     |
+| **Schedule**       | The programme's ordered list of rounds, each a round template, optionally with parameter overrides.                                                                     |
+| **Widget**         | A UI primitive a phone can render: text, buzzer, text input, choice, vote, colour/pattern flash, secret card, timer.                                                    |
+| **View**           | What one device should be showing right now: a tree of widgets, computed by the engine per device.                                                                      |
 
 Parties are built with host handover (milestone 5); until then a room stands
 alone. Parties make "someone else hosts the next game" cheap: the new host creates a
@@ -261,6 +264,8 @@ internet is skewed by each player's latency. So:
 
 - A programme is JSON validated by a Zod schema, versioned (`schemaVersion`)
   with migrations, so saved and shared programmes keep working.
+- It declares game roles and round templates, then a schedule of rounds built
+  from them (see _Teams, game roles and the schedule_).
 - Built via **presets** and **wizards**: a wizard is a form that produces
   segment config for a segment type. The host can also edit programmes
   directly.
@@ -273,6 +278,83 @@ internet is skewed by each player's latency. So:
   also allows manual override.
 - Programmes can be exported as a file and shared via link (stored in
   Supabase).
+
+### Teams, game roles and the schedule
+
+Most game-show formats are a few round formats with different settings, run
+in some order, with players or teams taking turns at different jobs. The
+programme describes that; the engine runs it; the host can override anything.
+
+**Teams.** Optional. A game can be played by individuals, by teams, or by
+teams whose members also act individually. Teams are game state, not room
+membership: they're created and changed by the host (or a procedure) during
+the game, and a player can be on at most one team. Scores are kept per player
+and per team; a programme says which it shows and whether team scores are
+their members' total or tracked separately.
+
+**Game roles** are defined by the programme. Each declares:
+
+| Field        | Meaning                                                                                                   |
+| ------------ | --------------------------------------------------------------------------------------------------------- |
+| `holder`     | Who can hold it: players or teams.                                                                        |
+| `count`      | How many holders: a fixed number, a range, or a share (e.g. "one per 4 players, at least 1").             |
+| `visibility` | Who knows who holds it: everyone, holders only (traitors know each other), only the holder, or host only. |
+| `lifetime`   | `round` (cleared when the round ends) or `game` (kept until reassigned).                                  |
+| `onVacancy`  | What happens if a holder leaves: reassign by the role's procedure, leave empty, or pause for the host.    |
+
+Visibility is enforced the same way as everything secret: per-device views (see
+_Host-authoritative engine_). A player's phone only ever learns the roles it's allowed to
+know, so a traitor's identity can't be found in another player's network
+traffic.
+
+**Assignment.** The host can assign or reassign any role, team or player at
+any time, before or during a round. A programme can also give each role an
+**assignment procedure**, run when a round starts (its _setup_). Procedures
+are a fixed library of declarative steps with parameters, not code:
+
+- `random`: pick N eligible holders at random, optionally excluding whoever
+  held it last round.
+- `rotate`: take turns in a fixed order (captains, judges).
+- `keep`: carry over from the previous round (long-lived roles).
+- `from-result`: the previous round's winner, loser or last place.
+- `volunteer` / `vote`: players choose, through a widget.
+- `per-team`: one per team, chosen by any of the above within the team.
+
+Procedures run in the engine, so randomness comes from a seeded generator in
+game state (`ctx.random`): results are reproducible, undo restores exactly,
+and a host can "re-roll" a draw deliberately. Every assignment, manual or
+procedural, is a host-visible event in the log and can be undone.
+
+**Round templates and the schedule.** A round template is a segment type plus
+parameters (questions, timers, point values), the game roles the round needs,
+and how each is assigned. The schedule lists rounds in order, each naming a
+template and optionally overriding its parameters ("same as round 1, but
+double points"). Each round runs:
+
+1. **Setup:** clear expired round-scoped roles, run assignment procedures,
+   reveal roles to the devices allowed to see them, show the round intro.
+2. **Play:** the segment type's reducer, as now.
+3. **Teardown:** apply scoring, record results that later procedures can use
+   (`from-result`), clear round-scoped roles, show a scoreboard if the
+   programme asks for one.
+
+The happy path is the host pressing "next" between rounds; at any point the
+host can reassign roles or teams, re-run setup, skip, or drop into manual
+mode, and return to the schedule.
+
+**Targeting.** Widgets (and manual mode) can be sent to a selector rather
+than a fixed list of players: everyone, a team, the holders of a game role,
+everyone _except_ a role's holders, or specific players. Selectors are
+resolved when the widget is shown, so they follow reassignments.
+
+**Open questions** (decide when building milestone 4):
+
+- Late joiners: join a team automatically (smallest team), or wait for the
+  host?
+- Does the audience role ever see secret roles (e.g. a Twitch audience that's
+  "in on it")? Probably a per-role visibility option.
+- Can one player hold several game roles at once? Default yes, with a
+  programme-level way to forbid combinations.
 
 ## AI-assisted authoring
 
@@ -387,7 +469,11 @@ Dependency rules (enforced by lint):
    responses; buzzer judging; scoreboard; undo. First playable game night.
    Game state is saved on the host device only; saving it to Supabase comes
    with host handover.
-4. **Engine + first preset:** the category board ("Old West for $200").
+4. **Programmes:** game state with teams, game roles and per-player/team
+   scores; role visibility in per-device views; assignment procedures; round
+   templates, schedule, setup/teardown and the host's "next" flow; selectors
+   for targeting widgets. Team and role controls in manual mode too. First
+   preset: the category board ("Old West for $200").
 5. **Presets and wizards:** buzzer quiz, Noise Boys, prompt-and-vote;
    programme save/share; screen and audience roles; parties and host
    handover; Twitch sign-in.
@@ -396,34 +482,38 @@ Dependency rules (enforced by lint):
 
 ## Decision log
 
-| Date       | Decision                                                                                                                                                      |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2026-11-11 | Supabase Realtime from the start instead of PeerJS, for remote play and audiences.                                                                            |
-| 2026-11-11 | Host-authoritative engine in the browser, with state persisted to Supabase (host lease) for recovery and handover.                                            |
-| 2026-11-11 | Shared screen is optional by default.                                                                                                                         |
-| 2026-11-11 | Buzzers use calibrated host-time timestamps plus a judging window, with an arrival-order mode for untrusted games.                                            |
-| 2026-11-11 | Single package; folder boundaries enforced by lint.                                                                                                           |
-| 2026-11-12 | TanStack Router instead of React Router, for schema-validated, type-safe route params.                                                                        |
-| 2026-11-12 | Players anonymous; hosts sign in with Discord/Twitch; hosting invite-only via an allow-list.                                                                  |
-| 2026-11-12 | Host moderates their room; public-facing inputs are opt-in; user data is size-limited and short-lived.                                                        |
-| 2026-11-12 | In-app AI assistant using the host's own API key; edits are validated `ProgrammeEdit` commands.                                                               |
-| 2026-11-12 | User/AI-written rendering code only ever runs in a sandboxed iframe.                                                                                          |
-| 2026-11-12 | Parties deferred to host handover (milestone 5); rooms stand alone until then.                                                                                |
-| 2026-11-12 | Limits: 5 open rooms per host, 40 members per room, rooms purged after 24 h idle, anonymous users after 30 days.                                              |
-| 2026-11-12 | Realtime topics allow broadcast only (no presence); membership changes use Postgres Changes.                                                                  |
-| 2026-11-12 | Emailed sign-in link as a host sign-in method alongside Discord; it needs no third-party setup.                                                               |
-| 2026-11-12 | A `session` layer holds the connection protocol, separate from transports and UI.                                                                             |
-| 2026-11-12 | A `backend` layer holds Supabase auth and queries; `database.types.ts` is hand-written until type generation runs in CI.                                      |
-| 2026-11-12 | Sign-in redirects use PKCE (`?code=`) to the site root, which avoids clashing with hash routing; the app returns to the page that started sign-in.            |
-| 2026-11-12 | Host screens are lazy-loaded so players' phones download less.                                                                                                |
-| 2026-11-12 | Database policies are tested against embedded Postgres (PGlite) with a shim for Supabase's auth/realtime schemas.                                             |
-| 2026-11-26 | Senders can also read their one-way topics: Realtime requires read permission to join a channel.                                                              |
-| 2026-11-26 | Membership change notifications use the private `room:{id}:members` topic, so they work with public access off.                                               |
-| 2026-11-26 | Manual mode is the first segment type (`engine/segments/manual`). Undo reverts host actions only, never players' answers.                                     |
-| 2026-11-26 | Buzz timestamps are clamped to [buzzer opened, press arrived], so a tampered device can't claim an impossible time.                                           |
-| 2026-11-26 | Host game state is saved in the host browser's local storage until the host lease (Supabase snapshot) exists.                                                 |
-| 2026-11-26 | Colour-flash strobe is capped at 2.5 flashes/s (under WCAG 2.3.1's 3/s) and respects reduced motion.                                                          |
-| 2026-11-26 | End-to-end tests are Gherkin scenarios run with playwright-bdd against a local Supabase stack in CI.                                                          |
-| 2026-12-03 | Players report text-answer draft status (typing / unsent), never the text; host-side presence, not saved or undoable.                                         |
-| 2026-12-03 | Manual mode `update` edits what's showing without a new prompt, keeping answers, drafts and buzzes.                                                           |
-| 2026-12-03 | Buzzes carry the device's clock-sync error bound; the host sees each player's delta behind the winner, flagged "too close to call" within the combined error. |
+| Date       | Decision                                                                                                                                                                                                                    |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-11-11 | Supabase Realtime from the start instead of PeerJS, for remote play and audiences.                                                                                                                                          |
+| 2026-11-11 | Host-authoritative engine in the browser, with state persisted to Supabase (host lease) for recovery and handover.                                                                                                          |
+| 2026-11-11 | Shared screen is optional by default.                                                                                                                                                                                       |
+| 2026-11-11 | Buzzers use calibrated host-time timestamps plus a judging window, with an arrival-order mode for untrusted games.                                                                                                          |
+| 2026-11-11 | Single package; folder boundaries enforced by lint.                                                                                                                                                                         |
+| 2026-11-12 | TanStack Router instead of React Router, for schema-validated, type-safe route params.                                                                                                                                      |
+| 2026-11-12 | Players anonymous; hosts sign in with Discord/Twitch; hosting invite-only via an allow-list.                                                                                                                                |
+| 2026-11-12 | Host moderates their room; public-facing inputs are opt-in; user data is size-limited and short-lived.                                                                                                                      |
+| 2026-11-12 | In-app AI assistant using the host's own API key; edits are validated `ProgrammeEdit` commands.                                                                                                                             |
+| 2026-11-12 | User/AI-written rendering code only ever runs in a sandboxed iframe.                                                                                                                                                        |
+| 2026-11-12 | Parties deferred to host handover (milestone 5); rooms stand alone until then.                                                                                                                                              |
+| 2026-11-12 | Limits: 5 open rooms per host, 40 members per room, rooms purged after 24 h idle, anonymous users after 30 days.                                                                                                            |
+| 2026-11-12 | Realtime topics allow broadcast only (no presence); membership changes use Postgres Changes.                                                                                                                                |
+| 2026-11-12 | Emailed sign-in link as a host sign-in method alongside Discord; it needs no third-party setup.                                                                                                                             |
+| 2026-11-12 | A `session` layer holds the connection protocol, separate from transports and UI.                                                                                                                                           |
+| 2026-11-12 | A `backend` layer holds Supabase auth and queries; `database.types.ts` is hand-written until type generation runs in CI.                                                                                                    |
+| 2026-11-12 | Sign-in redirects use PKCE (`?code=`) to the site root, which avoids clashing with hash routing; the app returns to the page that started sign-in.                                                                          |
+| 2026-11-12 | Host screens are lazy-loaded so players' phones download less.                                                                                                                                                              |
+| 2026-11-12 | Database policies are tested against embedded Postgres (PGlite) with a shim for Supabase's auth/realtime schemas.                                                                                                           |
+| 2026-11-26 | Senders can also read their one-way topics: Realtime requires read permission to join a channel.                                                                                                                            |
+| 2026-11-26 | Membership change notifications use the private `room:{id}:members` topic, so they work with public access off.                                                                                                             |
+| 2026-11-26 | Manual mode is the first segment type (`engine/segments/manual`). Undo reverts host actions only, never players' answers.                                                                                                   |
+| 2026-11-26 | Buzz timestamps are clamped to [buzzer opened, press arrived], so a tampered device can't claim an impossible time.                                                                                                         |
+| 2026-11-26 | Host game state is saved in the host browser's local storage until the host lease (Supabase snapshot) exists.                                                                                                               |
+| 2026-11-26 | Colour-flash strobe is capped at 2.5 flashes/s (under WCAG 2.3.1's 3/s) and respects reduced motion.                                                                                                                        |
+| 2026-11-26 | End-to-end tests are Gherkin scenarios run with playwright-bdd against a local Supabase stack in CI.                                                                                                                        |
+| 2026-12-03 | Players report text-answer draft status (typing / unsent), never the text; host-side presence, not saved or undoable.                                                                                                       |
+| 2026-12-03 | Manual mode `update` edits what's showing without a new prompt, keeping answers, drafts and buzzes.                                                                                                                         |
+| 2026-12-03 | Buzzes carry the device's clock-sync error bound; the host sees each player's delta behind the winner, flagged "too close to call" within the combined error.                                                               |
+| 2026-12-05 | Teams are optional game state; scores are kept per player and per team.                                                                                                                                                     |
+| 2026-12-05 | Game roles are defined by the programme (holder, count, visibility, lifetime) and assigned by the host or by a fixed library of declarative procedures with seeded randomness. "Role" for devices is renamed "device role". |
+| 2026-12-05 | Programmes are round templates (parameterised segment types) assembled into a schedule; each round has setup, play and teardown.                                                                                            |
+| 2026-12-05 | Widgets can target selectors (team, role holders, everyone except) resolved when shown.                                                                                                                                     |
