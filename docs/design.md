@@ -40,21 +40,21 @@ changes, update this file in the same PR.
 
 ## Concepts
 
-| Term               | Meaning                                                                                                                                                                 |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Profile**        | A person's display name and optional avatar. Stored locally and mirrored to Supabase under their anonymous user id.                                                     |
-| **Party**          | A persistent group of people playing together over an evening (the Discord call, the lounge room). Survives across games.                                               |
-| **Room**           | One running game within a party. Has a join code, a host, and a programme.                                                                                              |
-| **Host**           | The device currently running the engine for a room. Holds the _host lease_.                                                                                             |
-| **Device role**    | What a connected device is in a room: `host`, `player`, `screen`, `audience`, `moderator`. Fixed by how it joined.                                                      |
-| **Team**           | An optional group of players within a game. Players can be on one team or none; the host can reassign at any time.                                                      |
-| **Game role**      | A part in the game (traitor, captain, judge, "the one who knows the rule"), defined by the programme and held by players or teams. Can change between or during rounds. |
-| **Programme**      | The full script of a game: its game roles, its round templates, and a schedule. Pure data (JSON).                                                                       |
-| **Segment type**   | Code implementing one round format: `manual`, `buzzer-quiz`, `category-board`, `noise-boys`, `prompt-and-vote`, … Takes parameters.                                     |
-| **Round template** | A segment type with parameters filled in, plus which game roles the round needs and how they're assigned. Defined by the programme.                                     |
-| **Schedule**       | The programme's ordered list of rounds, each a round template, optionally with parameter overrides.                                                                     |
-| **Widget**         | A UI primitive a phone can render: text, buzzer, text input, choice, vote, colour/pattern flash, secret card, timer.                                                    |
-| **View**           | What one device should be showing right now: a tree of widgets, computed by the engine per device.                                                                      |
+| Term               | Meaning                                                                                                                                                               |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Profile**        | A person's display name and optional avatar. Stored locally and mirrored to Supabase under their anonymous user id.                                                   |
+| **Party**          | A persistent group of people playing together over an evening (the Discord call, the lounge room). Survives across games.                                             |
+| **Room**           | One running game within a party. Has a join code, a host, and a programme.                                                                                            |
+| **Host**           | The device currently running the engine for a room. Holds the _host lease_.                                                                                           |
+| **Device role**    | What a connected device is in a room: `host`, `player`, `screen`, `audience`, `moderator`. Fixed by how it joined.                                                    |
+| **Team**           | An optional group of players within a game. Players can be on one team or none; the host can reassign at any time.                                                    |
+| **Game role**      | A tag the programme puts on players or teams (traitor, captain, judge, "the one who knows the rule"). A holder can have several. Can change between or during rounds. |
+| **Programme**      | The full script of a game: its game roles, its round templates, and a schedule. Pure data (JSON).                                                                     |
+| **Segment type**   | Code implementing one round format: `manual`, `buzzer-quiz`, `category-board`, `noise-boys`, `prompt-and-vote`, … Takes parameters.                                   |
+| **Round template** | A segment type with parameters filled in, plus which game roles the round needs and how they're assigned. Defined by the programme.                                   |
+| **Schedule**       | The programme's ordered list of rounds, each a round template, optionally with parameter overrides.                                                                   |
+| **Widget**         | A UI primitive a phone can render: text, buzzer, text input, choice, vote, colour/pattern flash, secret card, timer.                                                  |
+| **View**           | What one device should be showing right now: a tree of widgets, computed by the engine per device.                                                                    |
 
 Parties are built with host handover (milestone 5); until then a room stands
 alone. Parties make "someone else hosts the next game" cheap: the new host creates a
@@ -292,7 +292,13 @@ the game, and a player can be on at most one team. Scores are kept per player
 and per team; a programme says which it shows and whether team scores are
 their members' total or tracked separately.
 
-**Game roles** are defined by the programme. Each declares:
+**Game roles** work like identifying tags: the programme defines them and
+manages who has them, a player or team can carry any number of them, and
+everything else (who sees a widget, who scores, who a procedure picks from)
+selects by tag. Whether particular roles can be combined is up to the game:
+a programme can declare roles mutually exclusive (a player can't be both
+traitor and detective), and otherwise they combine freely. Each role
+declares:
 
 | Field        | Meaning                                                                                                   |
 | ------------ | --------------------------------------------------------------------------------------------------------- |
@@ -347,14 +353,15 @@ than a fixed list of players: everyone, a team, the holders of a game role,
 everyone _except_ a role's holders, or specific players. Selectors are
 resolved when the widget is shown, so they follow reassignments.
 
-**Open questions** (decide when building milestone 4):
+**Late joiners and triage.** Where new arrivals go depends on the game, so a
+programme names an **entry role**: a holding or "triage" role every player
+gets on joining, which the host (or a procedure) moves them out of. A game
+that wants late joiners in straight away can make its entry role a playing
+one, or have a procedure drop them onto a team. Programmes that don't name
+one get a built-in `unassigned` role, which no widget targets by default.
 
-- Late joiners: join a team automatically (smallest team), or wait for the
-  host?
-- Does the audience role ever see secret roles (e.g. a Twitch audience that's
-  "in on it")? Probably a per-role visibility option.
-- Can one player hold several game roles at once? Default yes, with a
-  programme-level way to forbid combinations.
+**Deferred:** whether audiences (e.g. a Twitch chat) can be "in on" secret
+roles. It's a per-game choice, decided when audience views are built.
 
 ## AI-assisted authoring
 
@@ -517,3 +524,5 @@ Dependency rules (enforced by lint):
 | 2026-12-05 | Game roles are defined by the programme (holder, count, visibility, lifetime) and assigned by the host or by a fixed library of declarative procedures with seeded randomness. "Role" for devices is renamed "device role". |
 | 2026-12-05 | Programmes are round templates (parameterised segment types) assembled into a schedule; each round has setup, play and teardown.                                                                                            |
 | 2026-12-05 | Widgets can target selectors (team, role holders, everyone except) resolved when shown.                                                                                                                                     |
+| 2026-12-05 | Game roles are tags: any number per holder, combined freely unless a programme declares them exclusive.                                                                                                                     |
+| 2026-12-05 | Programmes name an entry (triage) role new joiners get; default is a built-in `unassigned` role.                                                                                                                            |
