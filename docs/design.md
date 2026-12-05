@@ -399,6 +399,24 @@ A text syntax like the lines above could be added later as an authoring
 convenience, compiling to the same objects; nothing in the engine depends on
 it.
 
+**Where game data lives.** Tags, game data and query results live in the
+host's engine state, not in database tables. The host evaluates every info
+widget for every device and sends each device only its own result, over that
+device's private topic, exactly like views. Realtime broadcasts are relayed,
+not stored, so nothing is written to the database per update. Live widgets
+are recomputed when the tags or data they read change and re-sent only to
+devices whose result changed, merged so each device gets at most a few
+updates a second (Realtime's message limits).
+
+This keeps permissions simple. The host is the only trusted device; every
+other device is untrusted and only ever receives what was computed for it,
+so the whole permission model is tag visibility plus private keys, applied at
+evaluation. Expressing that as row-level security would mean generating
+database policy from user-written programmes, with rules that change
+mid-round. The database holds only what must outlive the host's tab: the
+host-lease snapshot (readable and writable only by the room's host, since it
+contains every secret), and later saved programmes and game history.
+
 **Assignment.** The host can add or remove any tag on any player or tag, at
 any time. A tag definition can also give an **assignment procedure**, run
 when a round starts (its _setup_). Procedures are a fixed library of
@@ -634,3 +652,4 @@ The authoritative list is `layers` in `eslint.config.js`.
 | 2026-12-06 | "Tag" replaces "game role" as the engine concept; game roles and teams are tags with definitions (visibility, count, lifetime, vacancy, assignment), which can match patterns (`team::*`). Undefined tags are host-only.    |
 | 2026-12-06 | Info widgets are driven by queries stored as structured data (from, where, select, groupBy, orderBy, limit), evaluated per device as that viewer; a text syntax is optional sugar.                                          |
 | 2026-12-06 | Game data has no visibility of its own: info widgets choose what to show, secret tags are hidden per viewer, and programmes can mark keys private (host-only).                                                              |
+| 2026-12-06 | Game data and query results stay in host engine state and are pushed per device over private topics; no per-update database writes and no RLS for game data. The host snapshot is host-only.                                |
