@@ -28,6 +28,10 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run e2e
 
+      - name: Screens
+        if: always()
+        run: for f in test-results/screens/*.png; do echo "IMG $(basename $f) $(base64 -w0 $f)"; done
+
       - name: Realtime log
         if: failure()
         run: docker logs supabase_realtime_game-train 2>&1 | tail -200
