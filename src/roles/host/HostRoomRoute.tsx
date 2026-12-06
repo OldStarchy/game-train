@@ -292,7 +292,7 @@ function RoomControl({
 										onClick={() => {
 											game.dispatch({
 												type: 'award',
-												subject: { player: m.userId },
+												subjects: [{ player: m.userId }],
 												points: -1,
 												label: `-1 ${m.profile?.name ?? 'player'}`,
 											});
@@ -308,7 +308,7 @@ function RoomControl({
 										onClick={() => {
 											game.dispatch({
 												type: 'award',
-												subject: { player: m.userId },
+												subjects: [{ player: m.userId }],
 												points: 1,
 												label: `+1 ${m.profile?.name ?? 'player'}`,
 											});

@@ -36,7 +36,8 @@ export type GameAction =
 	/** Create `team::<name>` tags, visible to everyone. */
 	| { type: 'make-teams'; names: readonly string[] }
 	// Game data (host)
-	| { type: 'award'; subject: Subject; points: number; label?: string }
+	/** Add points to one or more subjects' `score`, as one undoable step. */
+	| { type: 'award'; subjects: readonly Subject[]; points: number; label?: string }
 	| { type: 'set-data'; subject: Subject; key: string; value: DataValue; label?: string }
 	| { type: 'delete-data'; subject: Subject; key: string }
 	/** Mark a data key host-only (or not), for every subject. */
@@ -148,14 +149,15 @@ export function reduceGame(
 		}
 
 		case 'award': {
-			if (action.points === 0) return { state };
-			const key = subjectKey(action.subject);
-			const current = state.data[key]?.score;
-			const score = (typeof current === 'number' ? current : 0) + action.points;
+			if (action.points === 0 || action.subjects.length === 0) return { state };
+			let data = state.data;
+			for (const key of new Set(action.subjects.map(subjectKey))) {
+				const current = data[key]?.score;
+				const score = (typeof current === 'number' ? current : 0) + action.points;
+				data = setEntry(data, key, 'score', score);
+			}
 			const label = action.label ?? `${action.points > 0 ? '+' : ''}${action.points}`;
-			return {
-				state: { ...dataUndo(state, label), data: setEntry(state.data, key, 'score', score) },
-			};
+			return { state: { ...dataUndo(state, label), data } };
 		}
 
 		case 'set-data':

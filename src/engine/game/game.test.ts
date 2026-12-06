@@ -79,8 +79,8 @@ describe('tags', () => {
 	it('moving teams never moves data', () => {
 		const s = run(
 			teams(),
-			{ type: 'award', subject: { player: A }, points: 3 },
-			{ type: 'award', subject: { tag: 'team::red' }, points: 5 },
+			{ type: 'award', subjects: [{ player: A }], points: 3 },
+			{ type: 'award', subjects: [{ tag: 'team::red' }], points: 5 },
 			{ type: 'move-to', player: A, tag: 'team::blue' },
 		);
 		expect(scoreOf(s, { player: A })).toBe(3);
@@ -206,7 +206,7 @@ describe('queries, as each viewer sees them', () => {
 	});
 
 	it('shows every player the team scores, highest first', () => {
-		const s = run(teams(), { type: 'award', subject: { tag: 'team::blue' }, points: 2 });
+		const s = run(teams(), { type: 'award', subjects: [{ tag: 'team::blue' }], points: 2 });
 		const view = gameViewFor(A, ctx(s));
 		const scores =
 			view.screen === 'layout'
@@ -259,8 +259,8 @@ describe('queries, as each viewer sees them', () => {
 			teams(),
 			{ type: 'define-tag', pattern: 'attacking', definition: { visibility: 'everyone' } },
 			{ type: 'tag', on: { tag: 'team::red' }, tag: 'attacking', add: true },
-			{ type: 'award', subject: { tag: 'team::red' }, points: 2 },
-			{ type: 'award', subject: { tag: 'team::blue' }, points: 7 },
+			{ type: 'award', subjects: [{ tag: 'team::red' }], points: 2 },
+			{ type: 'award', subjects: [{ tag: 'team::blue' }], points: 7 },
 		);
 		const allTeams = q({
 			from: 'tags',
@@ -300,7 +300,7 @@ describe('game data', () => {
 		const s = run(
 			initialGameState(),
 			{ type: 'set-data', subject: 'game', key: 'round', value: 2 },
-			{ type: 'award', subject: { player: A }, points: 1 },
+			{ type: 'award', subjects: [{ player: A }], points: 1 },
 			{ type: 'delete-data', subject: { player: A }, key: 'score' },
 		);
 		expect(s.data).toEqual({ game: { round: 2 } });
@@ -324,7 +324,7 @@ describe('undo', () => {
 	it('reverts host actions of every kind, in order', () => {
 		const s = run(
 			teams(),
-			{ type: 'award', subject: { player: A }, points: 2 },
+			{ type: 'award', subjects: [{ player: A }], points: 2 },
 			{ type: 'move-to', player: A, tag: 'team::blue' },
 			manual({ type: 'push', widget: { kind: 'text', body: 'hi' }, targets: 'all' }),
 		);
@@ -345,7 +345,7 @@ describe('undo', () => {
 				widget: { kind: 'text-input', prompt: '?', maxLength: 140 },
 				targets: 'all',
 			}),
-			{ type: 'award', subject: { player: A }, points: 1 },
+			{ type: 'award', subjects: [{ player: A }], points: 1 },
 			manual({
 				type: 'input',
 				from: B,
@@ -357,6 +357,19 @@ describe('undo', () => {
 		);
 		expect(scoreOf(s, { player: A })).toBe(0);
 		expect(s.manual.prompts.at(-1)?.responses[B]).toEqual({ kind: 'text', value: 'late' });
+	});
+
+	it('awards several players in one step, undone together', () => {
+		const s = run(initialGameState(), {
+			type: 'award',
+			subjects: [{ player: A }, { player: B }],
+			points: 1,
+			label: '+1 Alice, Bob',
+		});
+		expect([scoreOf(s, { player: A }), scoreOf(s, { player: B })]).toEqual([1, 1]);
+		expect(s.undo.map((e) => e.label)).toEqual(['+1 Alice, Bob']);
+		const undone = run(s, { type: 'undo' });
+		expect([scoreOf(undone, { player: A }), scoreOf(undone, { player: B })]).toEqual([0, 0]);
 	});
 
 	it('undoing a prompt for some players keeps answers others gave since', () => {
@@ -395,7 +408,7 @@ describe('undo', () => {
 	it('does not record player input or no-op actions', () => {
 		const s = run(initialGameState(), manual({ type: 'clear' }), {
 			type: 'award',
-			subject: { player: A },
+			subjects: [{ player: A }],
 			points: 0,
 		});
 		expect(s.undo).toEqual([]);

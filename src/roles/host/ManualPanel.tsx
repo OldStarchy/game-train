@@ -28,7 +28,8 @@ const KIND_LABELS: Record<WidgetKind, string> = {
 	flash: 'Colour',
 };
 
-type Award = (userId: string, points?: number) => void;
+/** Give points to one or more players as one undoable step. */
+type Award = (userIds: readonly string[], points?: number) => void;
 
 /** What the composer is editing: a live prompt, a staged one, or nothing (new). */
 type Editing =
@@ -64,13 +65,13 @@ export function ManualPanel({
 	};
 	const matches = (userId: string, selector: string) => playerMatches(state, userId, selector);
 	const shownTo = (userId: string) => promptFor(state.manual, userId, matches);
-	const award: Award = (userId, points = 1) => {
-		const name = players.find((p) => p.userId === userId)?.name ?? 'Someone';
+	const award: Award = (userIds, points = 1) => {
+		const names = userIds.map((id) => players.find((p) => p.userId === id)?.name ?? 'Someone');
 		dispatch({
 			type: 'award',
-			subject: { player: userId },
+			subjects: userIds.map((id) => ({ player: id })),
 			points,
-			label: `${points > 0 ? '+' : ''}${points} ${name}`,
+			label: `${points > 0 ? '+' : ''}${points} ${names.join(', ')}`,
 		});
 	};
 	const edit = (kind: 'live' | 'staged', id: number) => {
@@ -366,7 +367,7 @@ function NowShowing({
 									type="button"
 									className="secondary small"
 									onClick={() => {
-										award(p.userId);
+										award([p.userId]);
 									}}
 								>
 									+1
@@ -396,7 +397,7 @@ function NowShowing({
 									className="secondary small"
 									disabled={pickers.length === 0}
 									onClick={() => {
-										for (const p of pickers) award(p.userId);
+										award(pickers.map((p) => p.userId));
 									}}
 								>
 									+1 each
@@ -496,7 +497,7 @@ function BuzzResults({
 					<button
 						type="button"
 						onClick={() => {
-							if (buzz.winner) award(buzz.winner);
+							if (buzz.winner) award([buzz.winner]);
 						}}
 					>
 						Correct: +1 {nameOf(buzz.winner)}
