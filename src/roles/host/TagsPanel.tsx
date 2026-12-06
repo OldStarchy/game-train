@@ -313,13 +313,17 @@ function TagChips({
 
 function MakeTeams({ dispatch }: { dispatch: (action: GameAction) => void }) {
 	const [text, setText] = useState('red, blue');
-	const names = text
-		.split(',')
-		.map((n) => n.trim().toLowerCase())
-		.filter(Boolean);
+	// Repeated names are the same team.
+	const names = [
+		...new Set(
+			text
+				.split(',')
+				.map((n) => n.trim().toLowerCase())
+				.filter(Boolean),
+		),
+	];
 	const invalid = names.find((n) => !TagNameSchema.safeParse(`${TEAM_SCOPE}::${n}`).success);
-	const unique = new Set(names).size === names.length;
-	const ok = names.length >= 2 && names.length <= 8 && !invalid && unique;
+	const ok = names.length > 0 && !invalid;
 
 	function submit(e: SubmitEvent) {
 		e.preventDefault();
@@ -332,7 +336,6 @@ function MakeTeams({ dispatch }: { dispatch: (action: GameAction) => void }) {
 			<input
 				id="team-names"
 				value={text}
-				maxLength={200}
 				aria-invalid={!ok}
 				aria-describedby="team-names-hint"
 				onChange={(e) => {
@@ -342,9 +345,7 @@ function MakeTeams({ dispatch }: { dispatch: (action: GameAction) => void }) {
 			<p id="team-names-hint" className="muted small">
 				{invalid
 					? `“${invalid}” can only use lowercase letters, digits and hyphens.`
-					: !unique
-						? 'Each team needs a different name.'
-						: 'Between 2 and 8 teams. Everyone can see which team each player is on.'}
+					: 'Everyone can see which team each player is on.'}
 			</p>
 			<button type="submit" disabled={!ok}>
 				Make teams
