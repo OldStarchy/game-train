@@ -669,7 +669,12 @@ summary:focus-visible {
 	background: var(--surface);
 }
 
-button.small {
+button.link.small {
+	min-height: 2.25rem;
+	padding: 0.3rem 0;
+}
+
+button.small:not(.link) {
 	min-height: 2.25rem;
 	padding: 0.3rem 0.7rem;
 	font-size: 0.95rem;
@@ -733,8 +738,10 @@ button.small {
 }
 
 .targets legend {
-	color: var(--muted);
-	margin-bottom: 0.25rem;
+	padding: 0;
+	margin-bottom: var(--gap-sm);
+	font-size: var(--text-sm);
+	font-weight: 600;
 }
 
 .chips {
@@ -1106,6 +1113,7 @@ ol.info-list li[data-gap]::before {
 	margin: 0;
 	padding: 0;
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 0.6rem;
 }
 
@@ -1159,7 +1167,10 @@ ol.info-list li[data-gap]::before {
 }
 
 .rule-meta label {
+	min-width: 0;
+	max-width: 100%;
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 0.2rem;
 	font-size: 0.9rem;
 }
@@ -1181,6 +1192,13 @@ ol.info-list li[data-gap]::before {
 
 .rule-editor input.text {
 	width: 14rem;
+}
+
+.expr,
+.field,
+.widget-fields {
+	min-width: 0;
+	max-width: 100%;
 }
 
 .expr {
@@ -1223,6 +1241,7 @@ ol.info-list li[data-gap]::before {
 
 .block {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 0.4rem;
 }
 
@@ -1231,6 +1250,7 @@ ol.actions {
 	margin: 0;
 	padding: 0;
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 0.4rem;
 }
 
@@ -1244,6 +1264,7 @@ ol.actions {
 }
 
 .action-body {
+	min-width: 0;
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
@@ -1257,7 +1278,9 @@ ol.actions {
 
 .branch {
 	flex-basis: 100%;
+	min-width: 0;
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 0.3rem;
 	padding-left: 0.8rem;
 	border-left: 2px solid var(--accent);
