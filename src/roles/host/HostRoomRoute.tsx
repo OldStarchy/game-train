@@ -21,6 +21,7 @@ import { TagsPanel } from './TagsPanel';
 import { useGame } from './useGame';
 import { scoreOf } from '../../engine/game';
 import { useRoomMembers } from './useRoomMembers';
+import { Panel } from '../shared/Panel';
 
 const route = getRouteApi('/host/room/$roomId');
 
@@ -237,8 +238,7 @@ function RoomControl({
 			)}
 
 			{pending.length > 0 && (
-				<section className="stack">
-					<h2>Waiting to join ({pending.length})</h2>
+				<Panel title={`Waiting to join (${String(pending.length)})`} className="attention">
 					<ul className="members">
 						{pending.map((m) => (
 							<li key={m.userId}>
@@ -256,12 +256,11 @@ function RoomControl({
 							</li>
 						))}
 					</ul>
-				</section>
+				</Panel>
 			)}
 
 			{!ended && (approved.length === 0 || pretend.length > 0) && (
-				<section className="card stack" aria-labelledby="pretend-heading">
-					<h2 id="pretend-heading">Try it on your own</h2>
+				<Panel title="Try it on your own">
 					<p className="muted small">
 						Add pretend players, then tap their phones here to buzz and answer for them. Remove them
 						before you play for real.
@@ -275,7 +274,7 @@ function RoomControl({
 							dispatch={game.dispatch}
 						/>
 					)}
-				</section>
+				</Panel>
 			)}
 
 			{!ended && <RuleButtons state={game.state} dispatch={game.dispatch} />}
@@ -289,18 +288,7 @@ function RoomControl({
 				/>
 			)}
 
-			{!ended && <TagsPanel state={game.state} dispatch={game.dispatch} players={everyone} />}
-
-			{!ended && <RulesPanel state={game.state} dispatch={game.dispatch} />}
-
-			{!ended && (
-				<RoomProgrammePanel state={game.state} dispatch={game.dispatch} roomName={room.name} />
-			)}
-
-			{!ended && <InspectorPanel state={game.state} dispatch={game.dispatch} players={everyone} />}
-
-			<section className="stack">
-				<h2>Players ({approved.length})</h2>
+			<Panel title={`Players (${String(approved.length)})`}>
 				{approved.length === 0 && <p className="muted">No one has joined yet.</p>}
 				{!ended && approved.length > 0 && pretend.length === 0 && (
 					<button
@@ -386,7 +374,17 @@ function RoomControl({
 						</ul>
 					)}
 				</ShowMore>
-			</section>
+			</Panel>
+
+			{!ended && <TagsPanel state={game.state} dispatch={game.dispatch} players={everyone} />}
+
+			{!ended && <RulesPanel state={game.state} dispatch={game.dispatch} />}
+
+			{!ended && (
+				<RoomProgrammePanel state={game.state} dispatch={game.dispatch} roomName={room.name} />
+			)}
+
+			{!ended && <InspectorPanel state={game.state} dispatch={game.dispatch} players={everyone} />}
 
 			{!ended && (
 				<button

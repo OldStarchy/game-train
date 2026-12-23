@@ -11,6 +11,7 @@ import {
 import { ShowMore } from '../../../widgets/ShowMore';
 import { BlockEditor } from './ActionsEditor';
 import { ExprEditor, isKeyOf, ScopeContext, type Scope } from './ExprEditor';
+import { Disclosure, Panel } from '../../shared/Panel';
 
 /** A short id from a name, unique among `taken`. */
 function idFor(name: string, taken: readonly string[]): string {
@@ -91,16 +92,16 @@ export function RulesPanel({
 	};
 
 	return (
-		<details className="panel rules-panel">
-			<summary>
-				<h2>Rules</h2>
-				<span className="muted small">
-					{' '}
-					{applied.length === 0
-						? 'Script the game: events, conditions and actions'
-						: `${String(applied.filter((r) => r.enabled).length)} on`}
-				</span>
-			</summary>
+		<Panel
+			title="Rules"
+			hint={
+				applied.length === 0
+					? 'Automate the game: when this happens, do that'
+					: `${String(applied.filter((r) => r.enabled).length)} on`
+			}
+			collapsible
+			className="rules-panel"
+		>
 			<ScopeContext.Provider value={scope}>
 				<div className="stack">
 					{dirty && (
@@ -160,17 +161,19 @@ export function RulesPanel({
 															}}
 														/>
 													</label>
-													<button
-														type="button"
-														className="link rule-name"
-														aria-expanded={open === rule.id}
-														onClick={() => {
-															setOpen(open === rule.id ? null : rule.id);
-														}}
-													>
-														{rule.name}
-													</button>
-													<span className="muted small">{describeEvent(rule.event)}</span>
+													<div className="rule-title">
+														<button
+															type="button"
+															className="rule-name"
+															aria-expanded={open === rule.id}
+															onClick={() => {
+																setOpen(open === rule.id ? null : rule.id);
+															}}
+														>
+															{rule.name}
+														</button>
+														<span className="muted small">{describeEvent(rule.event)}</span>
+													</div>
 													<span className="action-tools">
 														<button
 															type="button"
@@ -254,7 +257,7 @@ export function RulesPanel({
 					/>
 				</div>
 			</ScopeContext.Provider>
-		</details>
+		</Panel>
 	);
 }
 
@@ -387,71 +390,69 @@ function ImportExport({
 	const [error, setError] = useState<string | null>(null);
 	const exported = JSON.stringify(rules, null, 2);
 	return (
-		<details className="import-export">
-			<summary className="muted small">Import or export rules</summary>
-			<div className="stack">
-				<label htmlFor="rules-json">Rules as JSON</label>
-				<textarea
-					id="rules-json"
-					rows={8}
-					value={text}
-					placeholder="Paste rules here to import them"
-					onChange={(e) => {
-						setText(e.target.value);
-						setError(null);
+		<Disclosure summary="Import or export rules">
+			<label htmlFor="rules-json">Rules as JSON</label>
+			<textarea
+				id="rules-json"
+				className="json"
+				rows={8}
+				value={text}
+				placeholder="Paste rules here to import them"
+				onChange={(e) => {
+					setText(e.target.value);
+					setError(null);
+				}}
+			/>
+			{error && (
+				<p className="error small" role="alert">
+					{error}
+				</p>
+			)}
+			<div className="actions">
+				<button
+					type="button"
+					className="secondary"
+					disabled={text.trim() === ''}
+					onClick={() => {
+						let json: unknown;
+						try {
+							json = JSON.parse(text);
+						} catch {
+							setError("That isn't valid JSON.");
+							return;
+						}
+						const result = RulesSchema.safeParse(json);
+						if (!result.success) {
+							const issue = result.error.issues[0];
+							setError(
+								`Those rules aren't valid${issue ? `: ${issue.message} (at ${issue.path.join('.')})` : '.'}`,
+							);
+							return;
+						}
+						onImport(result.data);
+						setText('');
 					}}
-				/>
-				{error && (
-					<p className="error small" role="alert">
-						{error}
-					</p>
-				)}
-				<div className="actions">
-					<button
-						type="button"
-						className="secondary"
-						disabled={text.trim() === ''}
-						onClick={() => {
-							let json: unknown;
-							try {
-								json = JSON.parse(text);
-							} catch {
-								setError("That isn't valid JSON.");
-								return;
-							}
-							const result = RulesSchema.safeParse(json);
-							if (!result.success) {
-								const issue = result.error.issues[0];
-								setError(
-									`Those rules aren't valid${issue ? `: ${issue.message} (at ${issue.path.join('.')})` : '.'}`,
-								);
-								return;
-							}
-							onImport(result.data);
-							setText('');
-						}}
-					>
-						Import (replaces the rules)
-					</button>
-					<button
-						type="button"
-						className="secondary"
-						onClick={() => {
-							setText(exported);
-						}}
-					>
-						Show current rules
-					</button>
-					<a
-						className="button secondary"
-						download="rules.json"
-						href={`data:application/json;charset=utf-8,${encodeURIComponent(exported)}`}
-					>
-						Download
-					</a>
-				</div>
+				>
+					Import (replaces the rules)
+				</button>
+				<button
+					type="button"
+					className="secondary"
+					onClick={() => {
+						setText(exported);
+					}}
+				>
+					Show current rules
+				</button>
+				<a
+					className="button secondary"
+					download="rules.json"
+					href={`data:application/json;charset=utf-8,${encodeURIComponent(exported)}`}
+				>
+					Download
+				</a>
 			</div>
-		</details>
+		</Disclosure>
 	);
 }
 

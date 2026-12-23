@@ -9,6 +9,7 @@ import { useServices } from '../../app/services';
 import { errorMessage } from '../shared/messages';
 import { loadProgramme, startGameFrom } from './programmes/saving';
 import { SignInPanel } from './SignInPanel';
+import { Panel } from '../shared/Panel';
 
 export function HostRoute() {
 	return (
@@ -158,48 +159,49 @@ function HostDashboard({ user }: { user: AuthUser }) {
 					{error}
 				</p>
 			)}
-			<form className="stack" onSubmit={(e) => void create(e)}>
-				<label htmlFor="room-name">Game name</label>
-				<input
-					id="room-name"
-					value={name}
-					maxLength={60}
-					onChange={(e) => {
-						setName(e.target.value);
-					}}
-				/>
-				<label className="check">
+			<Panel title="Start a game">
+				<form className="stack" onSubmit={(e) => void create(e)}>
+					<label htmlFor="room-name">Game name</label>
 					<input
-						type="checkbox"
-						checked={autoApprove}
+						id="room-name"
+						value={name}
+						maxLength={60}
 						onChange={(e) => {
-							setAutoApprove(e.target.checked);
+							setName(e.target.value);
 						}}
 					/>
-					Let players in without approval
-				</label>
-				<label htmlFor="room-programme">Programme</label>
-				<select
-					id="room-programme"
-					value={programmeId}
-					onChange={(e) => {
-						setProgrammeId(e.target.value);
-					}}
-				>
-					<option value="">None: set up as you go</option>
-					{programmes.map((p) => (
-						<option key={p.id} value={p.id}>
-							{p.name}
-						</option>
-					))}
-				</select>
-				<button type="submit" disabled={busy || !name.trim()}>
-					{busy ? 'Creating…' : 'Create game'}
-				</button>
-			</form>
+					<label className="check">
+						<input
+							type="checkbox"
+							checked={autoApprove}
+							onChange={(e) => {
+								setAutoApprove(e.target.checked);
+							}}
+						/>
+						Let players in without approval
+					</label>
+					<label htmlFor="room-programme">Programme</label>
+					<select
+						id="room-programme"
+						value={programmeId}
+						onChange={(e) => {
+							setProgrammeId(e.target.value);
+						}}
+					>
+						<option value="">None: set up as you go</option>
+						{programmes.map((p) => (
+							<option key={p.id} value={p.id}>
+								{p.name}
+							</option>
+						))}
+					</select>
+					<button type="submit" disabled={busy || !name.trim()}>
+						{busy ? 'Creating…' : 'Create game'}
+					</button>
+				</form>
+			</Panel>
 			{rooms && rooms.length > 0 && (
-				<section className="stack">
-					<h2>Your open games</h2>
+				<Panel title="Your open games">
 					<ul className="list">
 						{rooms.map((r) => (
 							<li key={r.id}>
@@ -209,17 +211,18 @@ function HostDashboard({ user }: { user: AuthUser }) {
 							</li>
 						))}
 					</ul>
-				</section>
+				</Panel>
 			)}
-			<section className="stack">
-				<h2>Programmes</h2>
+			<Panel title="Programmes">
 				<p className="muted">
 					Prepare games in advance (teams, rules, starting data) and rehearse them without players.
 				</p>
 				<p>
-					<Link to="/host/programmes">Create or rehearse a programme</Link>
+					<Link to="/host/programmes" className="button secondary">
+						Create or rehearse a programme
+					</Link>
 				</p>
-			</section>
+			</Panel>
 			<SignOutButton />
 		</div>
 	);
