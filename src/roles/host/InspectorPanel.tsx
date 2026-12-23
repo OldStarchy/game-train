@@ -18,6 +18,7 @@ import { InfoBlockView } from '../../widgets/InfoBlockView';
 import { ShowMore } from '../../widgets/ShowMore';
 import { WidgetView } from '../../widgets/WidgetView';
 import type { PanelPlayer } from './ManualPanel';
+import { Disclosure, Panel } from '../shared/Panel';
 
 type Tab = 'players' | 'tags' | 'data' | 'rules' | 'preview' | 'raw';
 
@@ -53,32 +54,32 @@ export function InspectorPanel({
 }) {
 	const [tab, setTab] = useState<Tab>('players');
 	return (
-		<details className="panel inspector">
-			<summary>
-				<h2>Inspector</h2>
-			</summary>
-			<div className="stack">
-				<div className="tabs" role="tablist" aria-label="Inspector">
-					{TABS.map(([t, label]) => (
-						<button
-							key={t}
-							type="button"
-							role="tab"
-							aria-selected={tab === t}
-							className="tab"
-							onClick={() => {
-								setTab(t);
-							}}
-						>
-							{label}
-						</button>
-					))}
-				</div>
-				<div role="tabpanel">
-					<TabBody tab={tab} state={state} dispatch={dispatch} players={players} />
-				</div>
+		<Panel
+			title="Inspector"
+			hint="See and fix what's going on underneath"
+			collapsible
+			className="inspector"
+		>
+			<div className="tabs" role="tablist" aria-label="Inspector">
+				{TABS.map(([t, label]) => (
+					<button
+						key={t}
+						type="button"
+						role="tab"
+						aria-selected={tab === t}
+						className="tab"
+						onClick={() => {
+							setTab(t);
+						}}
+					>
+						{label}
+					</button>
+				))}
 			</div>
-		</details>
+			<div role="tabpanel">
+				<TabBody tab={tab} state={state} dispatch={dispatch} players={players} />
+			</div>
+		</Panel>
 	);
 }
 
@@ -547,10 +548,9 @@ function PreviewTab({ state, players }: { state: GameState; players: readonly Pa
 					),
 				)}
 			</div>
-			<details>
-				<summary className="muted small">What's sent</summary>
+			<Disclosure summary="What's sent">
 				<pre className="raw">{JSON.stringify(view, null, 2)}</pre>
-			</details>
+			</Disclosure>
 		</div>
 	);
 }

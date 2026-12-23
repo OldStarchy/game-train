@@ -13,6 +13,7 @@ import {
 } from '../../engine/segments/manual';
 import { assertNever } from '../../lib/assertNever';
 import { COLORS, type Color, type WidgetKind, type WidgetSpec } from '../../protocol/widgetSchemas';
+import { Panel } from '../shared/Panel';
 
 export interface PanelPlayer {
 	userId: string;
@@ -78,9 +79,9 @@ export function ManualPanel({
 		setEditing((prev) => ({ token: (prev?.token ?? 0) + 1, kind, id }));
 	};
 	return (
-		<section className="stack-lg panel">
-			<div className="row">
-				<h2>Game</h2>
+		<Panel
+			title="Game"
+			actions={
 				<button
 					type="button"
 					className="secondary small"
@@ -91,7 +92,8 @@ export function ManualPanel({
 				>
 					{lastUndo ? `Undo ${lastUndo.label}` : 'Undo'}
 				</button>
-			</div>
+			}
+		>
 			{prompts.length > 0 && (
 				<div className="stack">
 					<div className="row">
@@ -150,7 +152,7 @@ export function ManualPanel({
 					setEditing(null);
 				}}
 			/>
-		</section>
+		</Panel>
 	);
 }
 

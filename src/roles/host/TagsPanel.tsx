@@ -16,6 +16,7 @@ import {
 import { assertNever } from '../../lib/assertNever';
 import { ShowMore } from '../../widgets/ShowMore';
 import type { PanelPlayer } from './ManualPanel';
+import { Panel } from '../shared/Panel';
 
 const TEAM_SCOPE = 'team';
 
@@ -51,9 +52,7 @@ export function TagsPanel({
 	const hasTeams = scopes.has(TEAM_SCOPE);
 
 	return (
-		<section className="stack-lg panel" aria-labelledby="tags-heading">
-			<h2 id="tags-heading">Teams and tags</h2>
-
+		<Panel title="Teams and tags" collapsible defaultOpen>
 			{/* Card lists are the only admin widget so far; others will switch on `kind`. */}
 			{state.admin.map((widget) => (
 				<TagCards
@@ -156,7 +155,7 @@ export function TagsPanel({
 			)}
 
 			<NewTag existing={state.tagNames} dispatch={dispatch} />
-		</section>
+		</Panel>
 	);
 }
 

@@ -19,6 +19,7 @@ import { TagsPanel } from '../TagsPanel';
 import { PretendCounter, PretendPhones, pretendPlayers } from '../pretend';
 import { useGameEngine } from '../useGameEngine';
 import { downloadHref, fileName, loadProgramme, startGameFrom, toSave } from './saving';
+import { Panel } from '../../shared/Panel';
 
 /** Edit a saved programme, and rehearse it with pretend players. */
 export function ProgrammeEditorRoute() {
@@ -215,8 +216,7 @@ function ProgrammeEditor({ id, programme }: { id: string; programme: Programme }
 
 			{rehearsal === null ? (
 				<>
-					<section className="card stack rehearse-intro">
-						<h2>Rehearse</h2>
+					<Panel title="Rehearse">
 						<p className="muted">
 							Run the game with pretend players to try it out: show them prompts, press their
 							buzzers, watch your rules. Changes to rules and tags you make while rehearsing are
@@ -231,7 +231,7 @@ function ProgrammeEditor({ id, programme }: { id: string; programme: Programme }
 						>
 							Start rehearsing
 						</button>
-					</section>
+					</Panel>
 					<TagsPanel state={setup.state} dispatch={setup.dispatch} players={[]} />
 					<RulesPanel state={setup.state} dispatch={setup.dispatch} />
 					<InspectorPanel state={setup.state} dispatch={setup.dispatch} players={[]} />
@@ -279,19 +279,21 @@ function Rehearsal({
 
 	return (
 		<div className="stack-lg">
-			<section className="card stack rehearsal-bar" aria-label="Rehearsal">
-				<div className="row">
-					<h2>Rehearsing</h2>
-					<button type="button" className="secondary" onClick={onStop}>
+			<Panel
+				title="Rehearsing"
+				className="attention"
+				actions={
+					<button type="button" className="secondary small" onClick={onStop}>
 						Stop rehearsing
 					</button>
-				</div>
+				}
+			>
 				<p className="muted small">
 					Rule and tag changes are kept in the programme. Everything else here is thrown away when
 					you stop.
 				</p>
 				<PretendCounter count={count} min={1} onChange={setCount} />
-			</section>
+			</Panel>
 
 			<PretendPhones pretend={players} players={players} state={game.state} dispatch={dispatch} />
 
