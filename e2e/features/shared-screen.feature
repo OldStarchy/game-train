@@ -36,4 +36,4 @@ Feature: Ready-made games and shared screens
     When the host lets everyone in
     And the host makes "Laptop" a TV
     Then "Laptop" is showing the shared screen
-    And "Laptop" is no longer in the host's player list
+    And the host has 1 player

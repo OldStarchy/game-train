@@ -74,3 +74,7 @@ Then('{string} is showing the shared screen', async ({ game }, name: string) => 
 Then("the host's controls say {string}", async ({ game }, text: string) => {
 	await expect(game.host.locator('.host-controls').getByText(text)).toBeVisible();
 });
+
+Then('the host has {int} player(s)', async ({ game }, count: number) => {
+	await expect(game.host.getByRole('heading', { name: `Players (${count})` })).toBeVisible();
+});
