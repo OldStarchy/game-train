@@ -659,8 +659,15 @@ rejects it. The assistant can't produce a programme the engine can't run.
   and where requests can go.
 - **Copy/paste fallback.** "Copy prompt and schema" for use in any chat app,
   then paste the result back; it's validated like any other edit.
-- **Later, if needed:** a Supabase Edge Function proxy holding a server-side
-  key, with per-user rate limits, available only to allow-listed hosts.
+- **Shared key (wanted, not built).** A key owner (the site owner, to start
+  with) lets chosen users use their key without seeing it. The key is a
+  Supabase Edge Function secret, never sent to any browser; the function
+  checks the caller's session against a grants table (who granted whom,
+  revocable, with a spending or request limit per user), then forwards the
+  request to the API. Revoking takes effect on the next request. The key's
+  own spend limit in the Anthropic Console is the backstop. This keeps the
+  rule that keys never reach a client: the shared key stays on the server
+  and a user's own key stays on their device.
 
 All of these sit behind an `AiProvider` interface so the editor doesn't care
 which is used.

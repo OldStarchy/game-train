@@ -20,19 +20,20 @@ _I want to explore the engine on my own to discover its capabilities._
 | Read documentation to see how things work                                                                         | Not yet | Needs a user guide and a rules reference, generated from the editor's catalog so it can't drift.                       |
 | Snapshots or save points, and a robust undo/redo while I'm working                                                | Partly  | Game undo (no redo); rules are edited as a draft. Missing: programme revisions (save points), undo/redo for all edits. |
 | Attach documentation for hosts and players, and a custom configuration interface so hosts can tweak things easily | Not yet | Programme guides (host and player) and programme settings: typed options shown to the host as a simple form.           |
-| Add mock players to help me test, and view and control their screens                                              | Done    | Pretend players in rehearsal. Missing: pretend players in a live room alongside real ones.                             |
+| Add mock players to help me test, and view and control their screens                                              | Done    | Pretend players in the programme editor's rehearsal, with phones you can tap. Missing: pretend players in a live room. |
+| Have a programme create and control mock players (bots that play a part, or fill a team)                          | Not yet | Rules that add pretend players and act for them (buzz, answer, pick).                                                  |
 
 ## Host
 
 _I want to host and play games with my friends._
 
-| Story                                                                                                         | Status  | Notes                                                                                                    |
-| ------------------------------------------------------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------- |
-| Easily start a game mode of my choosing                                                                       | Partly  | Start from one of my programmes. Missing: built-in programmes.                                           |
-| Have the final say in the current game state                                                                  | Done    | Host-authoritative, editable data and tags, undo. Could add "pause rules".                               |
-| Communicate with players in real life and through the app when the game needs secrets                         | Partly  | Messages to chosen players, secret tags. Missing: private messages both ways (player to host too).       |
-| Take part in the game sometimes, especially games that run themselves, without losing the ability to override | Not yet | The host as a player on a second device, with the host screen hiding secrets until asked ("blind host"). |
-| Fast, efficient interactions so I can focus on the game                                                       | Partly  | Rule buttons, scenes. Missing: keyboard shortcuts, a host screen that leads with what's happening now.   |
+| Story                                                                                                         | Status  | Notes                                                                                                                                     |
+| ------------------------------------------------------------------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Easily start a game mode of my choosing                                                                       | Partly  | Start from one of my programmes. Missing: built-in programmes.                                                                            |
+| Have the final say in the current game state                                                                  | Done    | Host-authoritative, editable data and tags, undo. Could add "pause rules".                                                                |
+| Communicate with players in real life and through the app when the game needs secrets                         | Done    | Messages to chosen players or tags ("you are the imposter"), and secret tags. Chat isn't needed; rules and custom widgets could build it. |
+| Take part in the game sometimes, especially games that run themselves, without losing the ability to override | Not yet | The host as a player on a second device, with the host screen hiding secrets until asked ("blind host").                                  |
+| Fast, efficient interactions so I can focus on the game                                                       | Partly  | Rule buttons, scenes. Missing: keyboard shortcuts, a host screen that leads with what's happening now.                                    |
 
 ## Player
 
@@ -69,6 +70,14 @@ _I want to help users achieve their goals by acting on their behalf._
 | Descriptions of pre-made programmes, to suggest one or start from it                     | Not yet | Comes with built-in programmes.                                                                                        |
 | Snapshots of the programme to revert changes that went wrong                             | Not yet | Programme revisions, shared with the tinkerer's save points.                                                           |
 
+## Key owner
+
+_I have an Anthropic API key I'm happy for my friends to use, but it mustn't be public._
+
+| Story                                                                                                          | Status  | Notes                                                                                                                           |
+| -------------------------------------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Let particular users use my key for the assistant, and revoke that whenever I like, without handing it to them | Not yet | A shared key held on the server (design: "Connecting to Claude"), never sent to anyone's browser. Grants per user, with limits. |
+
 ## Themes and proposed order
 
 Several stories need the same thing, so the work groups into themes. Order
@@ -88,11 +97,13 @@ is by how many stories each unblocks and how much later work depends on it.
    undo/redo for every edit, by making all edits `ProgrammeEdit` commands.
    The assistant needs the same.
 5. **Game night polish.** End-of-game recap with reveals (from a game
-   history), private messages, captains customising their team, the host
-   playing too, keyboard shortcuts.
+   history), captains customising their team, the host playing too,
+   keyboard shortcuts, pretend players in live rooms, and bots controlled
+   by programmes.
 6. **Sharing.** Share links (a read-only copy anyone with the link can
    import), then a public gallery, which needs the terms-of-use page and
    moderation.
 7. **AI assistant.** Generated reference docs, `ProgrammeEdit` tools,
    per-programme request notes, built-in programmes as starting points,
-   revisions to roll back.
+   revisions to roll back. Keys: bring your own, or a key owner's shared
+   key used through the server, for users they've granted it to.
