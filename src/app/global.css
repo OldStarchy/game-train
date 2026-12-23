@@ -1236,3 +1236,14 @@ ol.actions {
 	width: 100%;
 	min-height: 20rem;
 }
+
+/* Widgets in a phone preview size to the preview, not the window. */
+.phone-preview {
+	container-type: inline-size;
+	overflow: hidden;
+}
+
+.phone-preview .buzzer {
+	width: min(80cqi, 20rem);
+	font-size: clamp(1rem, 9cqi, 2.2rem);
+}
