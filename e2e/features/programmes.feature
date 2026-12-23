@@ -37,9 +37,11 @@ Feature: Programmes
     When the host redoes "add rule Point for the buzz winner"
     And the programme editor is reloaded without saving
     Then the host is told unsaved changes were picked up
+    And captured as "recovered"
     And the programme has the rule "Point for the buzz winner"
     When the host saves the programme
     And the host goes back to the first version
+    And captured as "versions"
     Then the programme has no rule "Point for the buzz winner"
     When the host undoes "go back to"
     Then the programme has the rule "Point for the buzz winner"
