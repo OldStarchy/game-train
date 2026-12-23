@@ -28,7 +28,9 @@ import { HowToRun, ProgrammeControls } from './ProgrammeControls';
 import { RuleButtons, RulesPanel } from './rules/RulesPanel';
 import { SharedScreenPanel, UNNAMED_SCREEN } from './SharedScreenPanel';
 import { TagsPanel } from './TagsPanel';
+import { SetupGroup } from './UndoRedo';
 import { useGame } from './useGame';
+import { useSetupHistory } from './useSetupHistory';
 import { scoreOf } from '../../engine/game';
 import { useRoomMembers } from './useRoomMembers';
 import { Panel } from '../shared/Panel';
@@ -156,6 +158,7 @@ function RoomControl({
 	const { pretend, setCount: setPretendCount } = useRoomPretendPlayers(room.id);
 	const everyone = useMemo(() => [...players, ...pretend], [players, pretend]);
 	const game = useGame(room.id, store, players, pretend, screenIds);
+	const setup = useSetupHistory(game.state, game.dispatch);
 
 	useEffect(() => {
 		store.current?.setRoom({ name: room.name, status: room.status });
@@ -439,16 +442,18 @@ function RoomControl({
 
 			{!ended && <TagsPanel state={game.state} dispatch={game.dispatch} players={everyone} />}
 
-			{!ended && game.state.tables.length > 0 && (
-				<ContentPanel state={game.state} dispatch={game.dispatch} defaultOpen={false} />
+			{!ended && (
+				<SetupGroup history={setup}>
+					{game.state.tables.length > 0 && (
+						<ContentPanel state={game.state} dispatch={setup.dispatch} defaultOpen={false} />
+					)}
+					<RulesPanel state={game.state} dispatch={setup.dispatch} />
+					<WidgetsPanel state={game.state} dispatch={setup.dispatch} players={everyone} />
+				</SetupGroup>
 			)}
 
-			{!ended && <RulesPanel state={game.state} dispatch={game.dispatch} />}
-
-			{!ended && <WidgetsPanel state={game.state} dispatch={game.dispatch} players={everyone} />}
-
 			{!ended && (
-				<RoomProgrammePanel state={game.state} dispatch={game.dispatch} roomName={room.name} />
+				<RoomProgrammePanel state={game.state} dispatch={setup.dispatch} roomName={room.name} />
 			)}
 
 			{!ended && <InspectorPanel state={game.state} dispatch={game.dispatch} players={everyone} />}

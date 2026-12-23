@@ -1,7 +1,5 @@
-import { faRotateLeft, faRotateRight } from '@fortawesome/free-solid-svg-icons';
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { updateProgramme } from '../../../backend/programmes';
 import { programmeRoute } from '../../../app/router';
 import { useServices } from '../../../app/services';
@@ -19,7 +17,9 @@ import { ManualPanel } from '../ManualPanel';
 import { RuleButtons, RulesPanel } from '../rules/RulesPanel';
 import { TagsPanel } from '../TagsPanel';
 import { PretendCounter, PretendPhones, pretendPlayers } from '../pretend';
+import { SetupGroup, UndoRedo } from '../UndoRedo';
 import { useGameEngine } from '../useGameEngine';
+import { useSetupHistory } from '../useSetupHistory';
 import { downloadHref, fileName, loadProgramme, startGameFrom, toSave } from './saving';
 import { Panel } from '../../shared/Panel';
 import { useProgrammeEditor } from './useProgrammeEditor';
@@ -211,30 +211,7 @@ function ProgrammeEditor({
 			</header>
 
 			<div className="edit-bar" role="toolbar" aria-label="Editing">
-				{rehearsal === null && (
-					<>
-						<button
-							type="button"
-							className="secondary small"
-							disabled={editor.undoLabel === null}
-							onClick={editor.undo}
-							aria-label={editor.undoLabel ? `Undo ${editor.undoLabel}` : 'Undo'}
-							title={editor.undoLabel ? `Undo ${editor.undoLabel}` : undefined}
-						>
-							<FontAwesomeIcon icon={faRotateLeft} />
-						</button>
-						<button
-							type="button"
-							className="secondary small"
-							disabled={editor.redoLabel === null}
-							onClick={editor.redo}
-							aria-label={editor.redoLabel ? `Redo ${editor.redoLabel}` : 'Redo'}
-							title={editor.redoLabel ? `Redo ${editor.redoLabel}` : undefined}
-						>
-							<FontAwesomeIcon icon={faRotateRight} />
-						</button>
-					</>
-				)}
+				{rehearsal === null && <UndoRedo of={editor} />}
 				<p className="edit-status small" role="status">
 					{problem && dirty ? (
 						<span className="error">{problem}</span>
@@ -389,10 +366,14 @@ function Rehearsal({
 		dispatch({ type: 'roster', players: players.map(({ userId, name }) => ({ userId, name })) });
 	}, [dispatch, players]);
 
-	const act = (action: GameAction) => {
-		dispatch(action);
-		if (changesProgramme(action)) onProgrammeChange(action);
-	};
+	const act = useCallback(
+		(action: GameAction) => {
+			dispatch(action);
+			if (changesProgramme(action)) onProgrammeChange(action);
+		},
+		[dispatch, onProgrammeChange],
+	);
+	const setup = useSetupHistory(game.state, act);
 
 	return (
 		<div className="stack-lg">
@@ -421,8 +402,13 @@ function Rehearsal({
 			<RuleButtons state={game.state} dispatch={act} />
 			<ManualPanel state={game.state} dispatch={act} players={players} drafts={new Map()} />
 			<TagsPanel state={game.state} dispatch={act} players={players} />
-			<RulesPanel state={game.state} dispatch={act} />
-			<WidgetsPanel state={game.state} dispatch={act} players={players} />
+			<SetupGroup history={setup}>
+				{game.state.tables.length > 0 && (
+					<ContentPanel state={game.state} dispatch={setup.dispatch} defaultOpen={false} />
+				)}
+				<RulesPanel state={game.state} dispatch={setup.dispatch} />
+				<WidgetsPanel state={game.state} dispatch={setup.dispatch} players={players} />
+			</SetupGroup>
 			<InspectorPanel state={game.state} dispatch={act} players={players} />
 		</div>
 	);

@@ -37,3 +37,18 @@ Feature: Ready-made games and shared screens
     And the host makes "Laptop" a TV
     Then "Laptop" is showing the shared screen
     And the host has 1 player
+
+  Scenario: A setup mistake mid-game is undone without touching the score
+    Given a host has started the ready-made game "Category board"
+    And "Alice" and "Bob" have asked to join
+    When the host lets everyone in
+    And the host taps "100"
+    And the host taps "Open buzzers"
+    And "Bob" buzzes
+    And the host taps "Right"
+    And the host taps "Back to the board"
+    And the host removes all the "Clues"
+    Then the host has no "200" to tap
+    When the host undoes the setup change "delete 16 rows in Clues"
+    Then the host has a "200" to tap
+    And every player sees that "Bob" has 100 points

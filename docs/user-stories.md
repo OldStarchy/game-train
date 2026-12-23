@@ -18,7 +18,7 @@ _I want to explore the engine on my own to discover its capabilities._
 | Have multiple game programmes                                                                                     | Done    | Up to 100 per host.                                                                                                                           |
 | Share the game modes I've created with friends and the public                                                     | Partly  | Download and import a file. Missing: share links and a public gallery (which needs terms of use and moderation).                              |
 | Read documentation to see how things work                                                                         | Not yet | Needs a user guide and a rules reference, generated from the editor's catalog so it can't drift.                                              |
-| Snapshots or save points, and a robust undo/redo while I'm working                                                | Done    | Undo and redo for every programme edit, versions with every save, and unsaved work kept on the device. In a live game: undo, no redo.         |
+| Snapshots or save points, and a robust undo/redo while I'm working                                                | Done    | Undo and redo for every programme edit, in the editor and mid-game; versions with every save; unsaved work kept on the device.                |
 | Attach documentation for hosts and players, and a custom configuration interface so hosts can tweak things easily | Done    | Guides and typed settings, in the programme editor.                                                                                           |
 | Add mock players to help me test, and view and control their screens                                              | Done    | Pretend players in live rooms and in the programme editor's rehearsal, with phones you can tap.                                               |
 | Have a programme create and control mock players (bots that play a part, or fill a team)                          | Not yet | Rules that add pretend players and act for them (buzz, answer, pick).                                                                         |
@@ -62,13 +62,14 @@ _I want to play or host a game, but I don't want to get caught up in the details
 
 _I want to help users achieve their goals by acting on their behalf._
 
-| Story                                                                                    | Status  | Notes                                                                                                                                       |
-| ---------------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Documentation about the app to reference when answering questions or fulfilling requests | Not yet | The same generated reference as the user guide, in a form for tools.                                                                        |
-| An easy API that doesn't muddy my context                                                | Not yet | Small editing tools that each produce the next version; read the programme as summaries and look up details on demand, not as one big JSON. |
-| Keep track of the user's requests so I don't forget earlier ones                         | Not yet | Notes attached to a programme: what was asked, what's done.                                                                                 |
-| Descriptions of pre-made programmes, to suggest one or start from it                     | Partly  | They exist; the assistant doesn't yet.                                                                                                      |
-| Snapshots of the programme to revert changes that went wrong                             | Partly  | Versions exist; the assistant doesn't yet.                                                                                                  |
+| Story                                                                                             | Status  | Notes                                                                                                                                       |
+| ------------------------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Documentation about the app to reference when answering questions or fulfilling requests          | Not yet | The same generated reference as the user guide, in a form for tools.                                                                        |
+| An easy API that doesn't muddy my context                                                         | Not yet | Small editing tools that each produce the next version; read the programme as summaries and look up details on demand, not as one big JSON. |
+| Keep track of the user's requests so I don't forget earlier ones                                  | Not yet | Notes attached to a programme: what was asked, what's done.                                                                                 |
+| Descriptions of pre-made programmes, to suggest one or start from it                              | Partly  | They exist; the assistant doesn't yet.                                                                                                      |
+| Snapshots of the programme to revert changes that went wrong                                      | Partly  | Versions exist; the assistant doesn't yet.                                                                                                  |
+| Help fix things while a game is being played: a broken widget or rule, or a score that went wrong | Not yet | Setup fixes and game fixes, each accepted by the host and undoable (design: "Fixing things mid-game").                                      |
 
 ## Key owner
 
@@ -97,7 +98,7 @@ is by how many stories each unblocks and how much later work depends on it.
 6. **Sharing.** Share links (a read-only copy anyone with the link can
    import), then a public gallery, which needs the terms-of-use page and
    moderation.
-7. **AI assistant.** Generated reference docs, editing tools,
+7. **AI assistant**, in the programme editor and in live games. Generated reference docs, editing tools,
    per-programme request notes, built-in programmes as starting points,
    revisions to roll back. Keys: bring your own, or a key owner's shared
    key used through the server, for users they've granted it to.

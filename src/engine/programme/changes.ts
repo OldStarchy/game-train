@@ -63,7 +63,7 @@ function describeList<T>(
 	return `${verb}${describe(touched)}`;
 }
 
-const PARTS: { [K in keyof Programme]: (before: Programme, after: Programme) => string } = {
+const PARTS: { [K in keyof Programme]: (before: Programme[K], after: Programme[K]) => string } = {
 	schemaVersion: () => 'version',
 	name: () => 'name',
 	description: () => 'description',
@@ -74,26 +74,26 @@ const PARTS: { [K in keyof Programme]: (before: Programme, after: Programme) => 
 	admin: () => 'host controls',
 	rules: (a, b) =>
 		describeList(
-			a.rules,
-			b.rules,
+			a,
+			b,
 			(r) => r.id,
 			(r) => `rule ${r.name}`,
 			'rules',
 		),
 	tables: (a, b) => {
-		const [table] = b.tables.filter((t) => {
-			const was = a.tables.find((x) => x.id === t.id);
+		const [table] = b.filter((t) => {
+			const was = a.find((x) => x.id === t.id);
 			return was && was.rows.length !== t.rows.length;
 		});
-		const was = a.tables.find((x) => x.id === table?.id);
+		const was = a.find((x) => x.id === table?.id);
 		if (table && was) {
 			const n = table.rows.length - was.rows.length;
 			const count = Math.abs(n);
 			return `${n > 0 ? 'add' : 'delete'} ${String(count)} ${count === 1 ? 'row' : 'rows'} in ${table.name}`;
 		}
 		return describeList(
-			a.tables,
-			b.tables,
+			a,
+			b,
 			(t) => t.id,
 			(t) => t.name,
 			'tables',
@@ -101,8 +101,8 @@ const PARTS: { [K in keyof Programme]: (before: Programme, after: Programme) => 
 	},
 	widgets: (a, b) =>
 		describeList(
-			a.widgets,
-			b.widgets,
+			a,
+			b,
 			(w) => w.id,
 			(w) => `widget ${w.name}`,
 			'widgets',
@@ -110,8 +110,8 @@ const PARTS: { [K in keyof Programme]: (before: Programme, after: Programme) => 
 	screen: () => 'shared screen',
 	settings: (a, b) =>
 		describeList(
-			a.settings,
-			b.settings,
+			a,
+			b,
 			(s) => s.key,
 			(s) => `setting ${s.label}`,
 			'settings',
@@ -119,8 +119,21 @@ const PARTS: { [K in keyof Programme]: (before: Programme, after: Programme) => 
 	guide: () => 'guide',
 };
 
-/** What changed, or null if nothing did. */
-export function describeChange(before: Programme, after: Programme): Change | null {
+function describePart<K extends keyof Programme>(
+	key: K,
+	before: Partial<Pick<Programme, K>>,
+	after: Partial<Pick<Programme, K>>,
+): string {
+	const a = before[key];
+	const b = after[key];
+	return a === undefined || b === undefined ? key : PARTS[key](a, b);
+}
+
+/** What changed between two versions of a programme, or of the same parts of one; null if nothing did. */
+export function describeChange(
+	before: Partial<Programme>,
+	after: Partial<Programme>,
+): Change | null {
 	const parts = (Object.keys(PARTS) as (keyof Programme)[]).filter(
 		(key) => !same(before[key], after[key]),
 	);
@@ -128,7 +141,7 @@ export function describeChange(before: Programme, after: Programme): Change | nu
 	if (part === undefined) return null;
 	const difference = onlyDifference(before, after);
 	return {
-		label: parts.length > 1 ? 'several changes' : PARTS[part](before, after),
+		label: parts.length > 1 ? 'several changes' : describePart(part, before, after),
 		path: typeof difference === 'object' ? difference.path : null,
 	};
 }

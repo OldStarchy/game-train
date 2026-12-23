@@ -43,7 +43,7 @@ export type GameAction =
 	| CoreAction
 	/** The players in the room changed (from the host's membership). */
 	| { type: 'roster'; players: readonly RosterPlayer[] }
-	/** Replace the rules (from the rules editor). Not undoable: it's authoring, not play. */
+	/** Replace the rules (from the rules editor). Not undone with play: see `programme/setup.ts`. */
 	| { type: 'set-rules'; rules: readonly Rule[] }
 	/** The host pressed a rule's button. */
 	| { type: 'press'; rule: string }
@@ -51,14 +51,18 @@ export type GameAction =
 	| { type: 'tick' }
 	/** Set the game up from a programme, keeping the players and what's showing. Not undoable. */
 	| { type: 'load-programme'; programme: Programme }
-	/** Change parts of the programme behind this game. Not undoable: it's authoring, not play. */
+	/** Change parts of the programme behind this game. Not undone with play: see `programme/setup.ts`. */
 	| { type: 'edit-programme'; change: ProgrammeChange }
 	/** The host used a control in one of the programme's widgets. */
 	| { type: 'use-control'; widget: string; id: string; value?: string };
 
 export type ProgrammeChange = Partial<
 	Pick<GameState, 'tables' | 'widgets' | 'settings' | 'guide' | 'layout' | 'admin' | 'screen'>
->;
+> & { rules?: readonly Rule[] };
+
+function applyChange(state: GameState, { rules, ...parts }: ProgrammeChange): GameState {
+	return { ...state, ...parts, ...(rules && { script: setRules(state.script, rules) }) };
+}
 
 export interface GameContext extends ReducerContext {
 	/** In [0, 1). The engine has no randomness of its own. */
@@ -333,7 +337,7 @@ export function reduceSetup(state: GameState, action: GameAction, ctx: ReducerCo
 		case 'load-programme':
 			return applyProgramme(state, action.programme);
 		case 'edit-programme':
-			return { ...state, ...action.change };
+			return applyChange(state, action.change);
 		case 'roster':
 		case 'press':
 		case 'tick':
@@ -392,7 +396,7 @@ export function reduceGame(
 			next = applyProgramme(state, action.programme);
 			break;
 		case 'edit-programme':
-			next = { ...state, ...action.change };
+			next = applyChange(state, action.change);
 			break;
 		case 'use-control': {
 			const def = state.widgets.find((w) => w.id === action.widget);

@@ -333,8 +333,17 @@ Three layers, from seconds to weeks:
   named one is a save point and stays until deleted (at most 20). Going back
   to one is an edit like any other.
 
-Undo in a live game is separate: it reverts what the host did in play, and
-never players' input.
+**A live game has two histories**, because they're orthogonal:
+
+- _Play_: what the host did to the game. One list of the last 50 host
+  actions, undo only, never touching players' input.
+- _Setup_ (`engine/programme/setup.ts`): the widgets, rules, content,
+  layout, host controls, settings and guides. Undo and redo, the same history
+  as the programme editor over just these parts. Play never changes them and
+  they hold no play, so going back over a widget edit can't move a score, and
+  undoing a score can't bring a broken widget back. The steps last as long as
+  the page is open. Loading a programme starts them afresh, since it replaces
+  tags and data too.
 
 ### Tags, game data and the schedule
 
@@ -741,6 +750,20 @@ a new version of the programme. Every proposed change goes through the same
 validation as a hand-made edit, then the host previews the diff and accepts or
 rejects it. The assistant can't produce a programme the engine can't run.
 
+**Fixing things mid-game.** The assistant also works in a live game, where
+the host has the least time. It can read the game (rules and their log, data,
+tags, who's shown what) and propose two kinds of fix, each accepted or
+rejected by the host and then undone like the host's own:
+
+- _to the setup_ ("the points button gives them to the wrong team"): a new
+  version of the setup parts, one step in the setup history;
+- _to the game_ ("put Alice back on 300 and give red the buzzer"): ordinary
+  host actions, applied together as one step in the play history.
+
+It never plays for anyone or acts unasked. Reading a live game means reading
+its secrets, so in a game where the host is also playing it says that a
+question touches on something hidden before answering it.
+
 **Custom widgets.** The assistant writes them as the element trees described
 in "Custom widgets" above: data, validated like the rest of a programme. If
 that ever proves too limiting, the escape hatch is generated HTML/JS in an
@@ -943,3 +966,5 @@ The authoritative list is `layers` in `eslint.config.js`.
 | 2026-12-24 | Editor blocks fold to an icon and pseudo-code, folded by default and never truncated, with Font Awesome Free for the icons.                                                                                                                       |
 | 2026-12-24 | Programme undo keeps whole versions and names steps by comparing them, instead of `ProgrammeEdit` commands with inverses: every editor, present or future, is covered without extra code.                                                         |
 | 2026-12-24 | The database records a version of a programme with every save; named versions are kept. Unsaved changes are kept on the device.                                                                                                                   |
+| 2026-12-24 | A live game's setup (widgets, rules, content…) has its own undo and redo, separate from play, since neither affects the other.                                                                                                                    |
+| 2026-12-24 | The AI assistant works in live games too: fixes to the setup are steps in the setup history, fixes to the game are host actions in the play history.                                                                                              |

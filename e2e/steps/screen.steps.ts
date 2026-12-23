@@ -1,4 +1,4 @@
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { Given, Then, When } from './fixtures';
 
 // --- Ready-made games ---------------------------------------------------------
@@ -77,4 +77,33 @@ Then("the host's controls say {string}", async ({ game }, text: string) => {
 
 Then('the host has {int} player(s)', async ({ game }, count: number) => {
 	await expect(game.host.getByRole('heading', { name: `Players (${count})` })).toBeVisible();
+});
+
+// --- Changing the setup mid-game ----------------------------------------------------
+
+When('the host removes all the {string}', async ({ game }, table: string) => {
+	const setup = game.host.getByRole('region', { name: 'Setup' });
+	await setup.getByRole('heading', { name: 'Content' }).click();
+	await setup
+		.getByRole('region', { name: table })
+		.getByRole('button', { name: 'Remove all rows' })
+		.click();
+});
+
+When('the host undoes the setup change {string}', async ({ game }, label: string) => {
+	await game.host
+		.getByRole('toolbar', { name: 'Setup changes' })
+		.getByRole('button', { name: `Undo ${label}` })
+		.click();
+});
+
+const control = (host: Page, label: string) =>
+	host.locator('.host-controls').getByRole('button', { name: label, exact: true });
+
+Then('the host has no {string} to tap', async ({ game }, label: string) => {
+	await expect(control(game.host, label)).toHaveCount(0);
+});
+
+Then('the host has a {string} to tap', async ({ game }, label: string) => {
+	await expect(control(game.host, label).first()).toBeVisible();
 });
