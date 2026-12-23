@@ -95,8 +95,10 @@ Feature: Game night
     When the host makes teams "a, b, c, d, e, f, g"
     And the host puts "Alice" on team "g"
     Then "Alice" sees the top 5 teams and their own team "g" below them
+    And screenshots are taken as "preview"
     When "Alice" shows all teams
     Then "Alice" sees 7 teams on the scoreboard
+    And screenshots are taken as "expanded"
 
   Scenario: A rule gives whoever buzzes first a point
     When the host adds the example rule "Point for the buzz winner"
@@ -112,3 +114,6 @@ Feature: Game night
     And the host presses the "Countdown" button
     Then "Alice" sees "3"
     And "Bob"'s buzzer says "BUZZ"
+    When the host adds the example rule "Right answer scores"
+    And the host adds the example rule "First to 10 wins"
+    Then screenshots are taken as "rules"
