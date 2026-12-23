@@ -73,14 +73,17 @@ export function useGame(
 	// A stable dispatcher; ticks for buzzer judging re-enter it from a timer.
 	const [dispatch] = useState(() => {
 		const run = (action: GameAction) => {
-			const result = reduceGame(stateRef.current, action, { now: monotonicNow() });
+			const result = reduceGame(stateRef.current, action, {
+				now: monotonicNow(),
+				random: Math.random,
+			});
 			stateRef.current = result.state;
 			setState(result.state);
 			if (result.wakeAt !== undefined) {
 				clearTimeout(timer.current);
 				timer.current = setTimeout(
 					() => {
-						run({ type: 'manual', action: { type: 'tick' } });
+						run({ type: 'tick' });
 					},
 					Math.max(0, result.wakeAt - monotonicNow()) + 5,
 				);
@@ -95,6 +98,11 @@ export function useGame(
 		},
 		[],
 	);
+
+	// Tell the engine who's in the room; rules react to players joining and leaving.
+	useEffect(() => {
+		dispatch({ type: 'roster', players: players.map(({ userId, name }) => ({ userId, name })) });
+	}, [dispatch, players]);
 
 	// Player inputs.
 	useEffect(() => {

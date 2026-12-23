@@ -82,10 +82,19 @@ function evaluate(query: Query, viewer: Viewer, ctx: QueryContext): ResultRow[] 
 	const hideKey = (key: string) => viewer.kind !== 'host' && game.privateKeys.includes(key);
 
 	const dataOf = (key: string) => game.data[key] ?? {};
+	// Rules store players and tags by key (`player:<id>`); show them by name.
+	const shown = (v: DataValue): DataValue => {
+		if (typeof v !== 'string') return v;
+		if (v.startsWith('player:')) {
+			const id = v.slice('player:'.length);
+			return ctx.players.find((p) => p.userId === id)?.name ?? v;
+		}
+		return v.startsWith('tag:') ? valueOf(v.slice('tag:'.length)) : v;
+	};
 	const withData = (base: Row, subject: string): Row => {
 		const row: Row = { ...base };
 		for (const [k, v] of Object.entries(dataOf(subject)))
-			if (!hideKey(k) && !(k in row)) row[k] = v;
+			if (!hideKey(k) && !(k in row)) row[k] = shown(v);
 		return row;
 	};
 

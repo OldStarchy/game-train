@@ -1,6 +1,7 @@
 export { TEAM_CARDS, type AdminWidget, type CardField, type CardsWidget } from './admin';
 export { infoBlockFor, runQuery, type InfoWidget, type Query, type QueryContext } from './query';
-export { playerMatches, reduceGame, scoreOf, type GameAction } from './reducer';
+export { reduceGame, scriptHost, type GameAction, type GameContext } from './play';
+export { playerMatches, scoreOf, type CoreAction } from './reducer';
 export { evaluateSelector, matchesSelector, parseSelector, selectorError } from './selector';
 export {
 	DataKeySchema,
@@ -12,6 +13,7 @@ export {
 	type DataValue,
 	type GameData,
 	type GameState,
+	type RosterPlayer,
 	type Subject,
 	type UndoEntry,
 } from './state';

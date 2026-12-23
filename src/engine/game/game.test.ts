@@ -32,7 +32,8 @@ const players = [
 ];
 
 function run(state: GameState, ...actions: GameAction[]): GameState {
-	for (const action of actions) state = reduceGame(state, action, { now: 0 }).state;
+	for (const action of actions)
+		state = reduceGame(state, action, { now: 0, random: () => 0 }).state;
 	return state;
 }
 
@@ -172,7 +173,7 @@ describe('selectors', () => {
 				input: { kind: 'buzz', at: 1 },
 				receivedAt: 1,
 			}),
-			{ now: 1 },
+			{ now: 1, random: () => 0 },
 		).state;
 		expect(after.manual.prompts.at(-1)?.buzz.presses).toEqual([]);
 	});
@@ -380,6 +381,16 @@ describe('game data', () => {
 		);
 		expect(s.data).toEqual({ game: { round: 2 } });
 		expect(run(s, { type: 'undo' }).data[`player:${A}`]).toEqual({ score: 1 });
+	});
+
+	it('shows players and tags stored by rules by name', () => {
+		const s = run(
+			teams(),
+			{ type: 'set-data', subject: { player: A }, key: 'partner', value: `player:${B}` },
+			{ type: 'set-data', subject: { player: A }, key: 'rival', value: 'tag:team::blue' },
+		);
+		const q: Query = { from: 'players', with: `@${A}`, select: ['partner', 'rival'] };
+		expect(runQuery(q, asPlayer(A), ctx(s))).toEqual([{ partner: 'Bob', rival: 'blue' }]);
 	});
 
 	it('hides private keys from players, undoably', () => {

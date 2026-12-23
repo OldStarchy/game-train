@@ -7,8 +7,16 @@ import { initialGameState, subjectKey, type GameState } from './state';
  * - v2: game-level state; manual mode had a single `prompt`.
  * - v3: manual mode has several live `prompts` and a staged scene; admin
  *   widgets.
+ * - v4: the engine's own roster, and rules (scripts).
  */
-export const SAVED_GAME_VERSION = 3;
+export const SAVED_GAME_VERSION = 4;
+
+type GameStateV3 = Omit<GameState, 'roster' | 'script'>;
+
+function fromV3(old: GameStateV3): GameState {
+	const { roster, script } = initialGameState();
+	return { ...old, roster, script };
+}
 
 interface ManualStateV2 {
 	settings: ManualState['settings'];
@@ -41,19 +49,22 @@ export function migrateSavedGame(saved: { v?: unknown; state?: unknown }): GameS
 	const { v, state } = saved;
 	// Saved by this host device itself, so a shape check is enough.
 	if (!isObject(state)) return null;
-	if (v === SAVED_GAME_VERSION && isObject(state.manual) && 'tags' in state) {
+	if (v === SAVED_GAME_VERSION && isObject(state.manual) && isObject(state.script)) {
 		return state as unknown as GameState;
 	}
+	if (v === 3 && isObject(state.manual) && 'tags' in state) {
+		return fromV3(state as unknown as GameStateV3);
+	}
 	if (v === 2 && isObject(state.manual) && 'tags' in state) {
-		const old = state as unknown as Omit<GameState, 'manual' | 'admin'> & {
+		const old = state as unknown as Omit<GameStateV3, 'manual' | 'admin'> & {
 			manual: ManualStateV2;
 		};
-		return {
+		return fromV3({
 			...old,
 			manual: manualFromV2(old.manual),
 			admin: initialGameState().admin,
 			undo: [],
-		};
+		});
 	}
 	if (v === 1) {
 		const old = state as unknown as ManualStateV1;

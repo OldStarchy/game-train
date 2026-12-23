@@ -22,7 +22,8 @@ import {
 	type TagPattern,
 } from './tags';
 
-export type GameAction =
+/** Host and player actions on the game itself (rules run around them; see `play.ts`). */
+export type CoreAction =
 	/** Anything for the current round type. */
 	| { type: 'manual'; action: ManualAction }
 	// Tags (host)
@@ -49,9 +50,10 @@ export function playerMatches(state: GameState, userId: UserId, selector: string
 	return matchesSelector(selector, { tags: effectiveTags(state.tags, userId), playerId: userId });
 }
 
-export function reduceGame(
+/** Apply one host or player action, recording an undo entry for host actions. */
+export function reduceCore(
 	state: GameState,
-	action: GameAction,
+	action: CoreAction,
 	ctx: ReducerContext,
 ): ReducerResult<GameState> {
 	switch (action.type) {
@@ -216,6 +218,24 @@ export function reduceGame(
 							tagDefs: entry.tagDefs,
 						},
 					};
+				case 'snapshot':
+					return {
+						state: {
+							...state,
+							undo,
+							tags: entry.tags,
+							tagNames: entry.tagNames,
+							tagDefs: entry.tagDefs,
+							data: entry.data,
+							privateKeys: entry.privateKeys,
+							manual: restoreScreens(state.manual, {
+								...entry,
+								restore: 'screens',
+								touched: entry.prompts.map((p) => p.id),
+							}),
+							script: { ...state.script, threads: entry.threads },
+						},
+					};
 				default:
 					return assertNever(entry);
 			}
@@ -244,7 +264,7 @@ function restoreScreens(
 	return { ...manual, prompts, staged: entry.staged };
 }
 
-function withUndo(state: GameState, entry: UndoEntry): GameState {
+export function withUndo(state: GameState, entry: UndoEntry): GameState {
 	return { ...state, undo: [...state.undo, entry].slice(-MAX_UNDO) };
 }
 

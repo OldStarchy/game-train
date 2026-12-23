@@ -6,6 +6,7 @@ import {
 	type Prompt,
 	type StagedPrompt,
 } from '../segments/manual';
+import { initialScriptState, type ScriptState, type Thread } from '../script/state';
 import { TEAM_CARDS, type AdminWidget } from './admin';
 import type { InfoWidget } from './query';
 import { EMPTY_GRAPH, type TagDefinition, type TagGraph, type TagName } from './tags';
@@ -44,6 +45,22 @@ export type UndoEntry =
 			staged: readonly StagedPrompt[];
 	  }
 	| { label: string; restore: 'data'; data: GameData; privateKeys: readonly string[] }
+	/**
+	 * Everything a host-pressed rule could change: tags, data, what's showing
+	 * and staged, and running rules.
+	 */
+	| {
+			label: string;
+			restore: 'snapshot';
+			tags: TagGraph;
+			tagNames: readonly TagName[];
+			tagDefs: Readonly<Record<string, TagDefinition>>;
+			data: GameData;
+			privateKeys: readonly string[];
+			prompts: readonly Prompt[];
+			staged: readonly StagedPrompt[];
+			threads: readonly Thread[];
+	  }
 	| {
 			label: string;
 			restore: 'tags';
@@ -67,7 +84,16 @@ export interface GameState {
 	admin: readonly AdminWidget[];
 	/** The current round type. Only manual mode exists so far. */
 	manual: ManualState;
+	/** Players in the room, as the engine knows them (for rules and their events). */
+	roster: readonly RosterPlayer[];
+	/** Rules, their running threads and log. */
+	script: ScriptState;
 	undo: readonly UndoEntry[];
+}
+
+export interface RosterPlayer {
+	userId: UserId;
+	name: string;
 }
 
 export const MAX_UNDO = 50;
@@ -109,6 +135,8 @@ export function initialGameState(): GameState {
 		privateKeys: [],
 		layout: [TEAM_CARD, TAGS_CARD, TEAM_SCORES_CARD],
 		admin: [TEAM_CARDS],
+		roster: [],
+		script: initialScriptState(),
 		manual: initialManualState(),
 		undo: [],
 	};
