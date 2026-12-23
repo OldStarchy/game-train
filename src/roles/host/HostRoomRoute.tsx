@@ -14,6 +14,7 @@ import { ConnectionBanner, errorMessage } from '../shared/messages';
 import { ManualPanel } from './ManualPanel';
 import { ShowMore } from '../../widgets/ShowMore';
 import { InspectorPanel } from './InspectorPanel';
+import { RuleButtons, RulesPanel } from './rules/RulesPanel';
 import { TagsPanel } from './TagsPanel';
 import { useGame } from './useGame';
 import { scoreOf } from '../../engine/game';
@@ -254,6 +255,8 @@ function RoomControl({
 				</section>
 			)}
 
+			{!ended && approved.length > 0 && <RuleButtons state={game.state} dispatch={game.dispatch} />}
+
 			{!ended && approved.length > 0 && (
 				<ManualPanel
 					state={game.state}
@@ -266,6 +269,8 @@ function RoomControl({
 			{!ended && approved.length > 0 && (
 				<TagsPanel state={game.state} dispatch={game.dispatch} players={players} />
 			)}
+
+			{!ended && approved.length > 0 && <RulesPanel state={game.state} dispatch={game.dispatch} />}
 
 			{!ended && approved.length > 0 && (
 				<InspectorPanel state={game.state} dispatch={game.dispatch} players={players} />

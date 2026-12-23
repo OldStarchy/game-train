@@ -48,3 +48,20 @@ export {
 	type ScriptTargets,
 	type ScriptWidget,
 } from './schema';
+export {
+	ACTIONS,
+	COLOR_OPTIONS,
+	defaultFor,
+	EVENTS,
+	EXPRS,
+	fits,
+	TARGETS,
+	WIDGETS,
+	type ActionInfo,
+	type ExprInfo,
+	type Field,
+	type SlotType,
+	type StringRole,
+	type ValueType,
+} from './catalog';
+export { EXAMPLES, type Example } from './examples';

@@ -351,3 +351,31 @@ Then('{string} sees {int} teams on the scoreboard', async ({ game }, name: strin
 	const board = await scoreboard(game.player(name));
 	await expect(board.locator('tbody tr')).toHaveCount(n);
 });
+
+// --- Rules -----------------------------------------------------------------------------
+
+async function openRules(page: Page) {
+	const panel = page.locator('details.rules-panel');
+	if (!(await panel.evaluate((d: HTMLDetailsElement) => d.open))) {
+		await panel.locator('summary').click();
+	}
+	return panel;
+}
+
+When('the host adds the example rule {string}', async ({ game }, title: string) => {
+	const panel = await openRules(game.host);
+	await panel.getByRole('combobox', { name: 'Add an example' }).selectOption({ label: title });
+});
+
+When('the host applies the rules', async ({ game }) => {
+	const panel = await openRules(game.host);
+	await panel.getByRole('button', { name: 'Apply changes' }).click();
+	await expect(panel.getByRole('button', { name: 'Apply changes' })).toHaveCount(0);
+});
+
+When('the host presses the {string} button', async ({ game }, label: string) => {
+	await game.host
+		.getByRole('group', { name: 'Rule buttons' })
+		.getByRole('button', { name: label, exact: true })
+		.click();
+});

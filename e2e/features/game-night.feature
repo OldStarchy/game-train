@@ -97,3 +97,18 @@ Feature: Game night
     Then "Alice" sees the top 5 teams and their own team "g" below them
     When "Alice" shows all teams
     Then "Alice" sees 7 teams on the scoreboard
+
+  Scenario: A rule gives whoever buzzes first a point
+    When the host adds the example rule "Point for the buzz winner"
+    And the host applies the rules
+    And the host shows a buzzer
+    And "Bob" buzzes
+    And the host clears the screens
+    Then every player sees that "Bob" has 1 point
+
+  Scenario: A rule behind a host button counts down to a buzzer on every phone
+    When the host adds the example rule "Countdown to a buzzer"
+    And the host applies the rules
+    And the host presses the "Countdown" button
+    Then "Alice" sees "3"
+    And "Bob"'s buzzer says "BUZZ"

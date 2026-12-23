@@ -148,6 +148,19 @@ button {
 	cursor: pointer;
 }
 
+a.button {
+	display: inline-flex;
+	align-items: center;
+	font-weight: 600;
+	font-size: 1.15rem;
+	padding: 0.75rem 1rem;
+	min-height: 3rem;
+	border-radius: var(--radius);
+	border: 1px solid var(--border);
+	text-decoration: none;
+}
+
+a.button.secondary,
 button.secondary {
 	background: var(--surface-2);
 	color: var(--fg);
@@ -965,4 +978,213 @@ select {
 .show-more {
 	align-self: flex-start;
 	margin-top: 0.3rem;
+}
+
+/* Rules editor --------------------------------------------------------------- */
+
+.rules-panel > summary {
+	cursor: pointer;
+	list-style: none;
+}
+
+.rules-panel > summary h2 {
+	display: inline;
+}
+
+.rules-panel > summary::before {
+	content: '▸ ';
+	color: var(--muted);
+}
+
+.rules-panel[open] > summary::before {
+	content: '▾ ';
+}
+
+.rule-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	gap: 0.6rem;
+}
+
+.rule-head {
+	display: flex;
+	align-items: center;
+	gap: 0.6rem;
+	flex-wrap: wrap;
+}
+
+.rule-head .rule-name {
+	font-weight: 700;
+	text-align: left;
+}
+
+.rule-head .action-tools,
+.action-tools {
+	margin-left: auto;
+	display: inline-flex;
+	gap: 0.2rem;
+}
+
+.rule-meta {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.8rem;
+}
+
+.rule-meta label {
+	display: grid;
+	gap: 0.2rem;
+	font-size: 0.9rem;
+}
+
+.rule-editor h4 {
+	font-size: 0.95rem;
+	color: var(--muted);
+}
+
+.rule-editor select,
+.rule-editor input {
+	font-size: 0.9rem;
+	min-height: 2.1rem;
+	padding: 0.25rem 0.45rem;
+}
+
+.rule-editor input.num {
+	width: 5.5rem;
+}
+
+.rule-editor input.short {
+	width: 9rem;
+}
+
+.rule-editor input.text {
+	width: 14rem;
+}
+
+.expr {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.3rem;
+}
+
+.expr.nested {
+	padding: 0.15rem 0.35rem;
+	border-left: 2px solid var(--border);
+	border-radius: 0.3rem;
+	background: color-mix(in srgb, var(--surface-2) 50%, transparent);
+}
+
+.field {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.3rem;
+}
+
+.field-label {
+	color: var(--muted);
+	font-size: 0.8rem;
+}
+
+.field.exprs {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+}
+
+.condition {
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+}
+
+.block {
+	display: grid;
+	gap: 0.4rem;
+}
+
+ol.actions {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	gap: 0.4rem;
+}
+
+.action {
+	display: flex;
+	align-items: flex-start;
+	gap: 0.4rem;
+	padding: 0.4rem 0.5rem;
+	border-radius: var(--radius);
+	background: var(--surface-2);
+}
+
+.action-body {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.4rem;
+	flex: 1;
+}
+
+.action-kind {
+	font-weight: 700;
+}
+
+.branch {
+	flex-basis: 100%;
+	display: grid;
+	gap: 0.3rem;
+	padding-left: 0.8rem;
+	border-left: 2px solid var(--accent);
+}
+
+.add-action {
+	justify-self: start;
+}
+
+.widget-fields {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.3rem;
+}
+
+.rules-apply {
+	border: 1px solid var(--accent);
+}
+
+.problems {
+	margin: 0;
+	color: var(--danger);
+	font-size: 0.9rem;
+}
+
+.rule-buttons {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+}
+
+.rule-log {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	gap: 0.2rem;
+	font-size: 0.9rem;
+}
+
+.rule-log li.error {
+	color: var(--danger);
+}
+
+.import-export textarea {
+	width: 100%;
+	font-family: ui-monospace, monospace;
+	font-size: 0.85rem;
 }

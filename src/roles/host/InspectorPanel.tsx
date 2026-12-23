@@ -19,12 +19,13 @@ import { ShowMore } from '../../widgets/ShowMore';
 import { WidgetView } from '../../widgets/WidgetView';
 import type { PanelPlayer } from './ManualPanel';
 
-type Tab = 'players' | 'tags' | 'data' | 'preview' | 'raw';
+type Tab = 'players' | 'tags' | 'data' | 'rules' | 'preview' | 'raw';
 
 const TABS: readonly [Tab, string][] = [
 	['players', 'Players'],
 	['tags', 'Tags'],
 	['data', 'Data'],
+	['rules', 'Rules'],
 	['preview', 'Player view'],
 	['raw', 'Raw state'],
 ];
@@ -99,6 +100,8 @@ function TabBody({
 			return <TagsTab state={state} players={players} />;
 		case 'data':
 			return <DataTab state={state} dispatch={dispatch} players={players} />;
+		case 'rules':
+			return <RulesTab state={state} players={players} />;
 		case 'preview':
 			return <PreviewTab state={state} players={players} />;
 		case 'raw':
@@ -548,6 +551,58 @@ function PreviewTab({ state, players }: { state: GameState; players: readonly Pa
 				<summary className="muted small">What's sent</summary>
 				<pre className="raw">{JSON.stringify(view, null, 2)}</pre>
 			</details>
+		</div>
+	);
+}
+
+// ---------------------------------------------------------------------------
+// Rules
+// ---------------------------------------------------------------------------
+
+/** Rules running now (waiting) and what rules have logged. */
+function RulesTab({ state, players }: { state: GameState; players: readonly PanelPlayer[] }) {
+	const { threads, log, rules } = state.script;
+	const ruleName = (id: string) => rules.find((r) => r.id === id)?.name ?? id;
+	const playerName = (id: string | null) =>
+		id === null ? null : (players.find((p) => p.userId === id)?.name ?? 'someone');
+	const newest = [...log].reverse();
+	return (
+		<div className="stack">
+			<section className="stack" aria-label="Running rules">
+				<h3>Running</h3>
+				{threads.length === 0 ? (
+					<p className="muted">No rules are waiting.</p>
+				) : (
+					<ul className="inspect-tags">
+						{threads.map((t) => (
+							<li key={t.id}>
+								<strong>{ruleName(t.rule)}</strong>
+								{playerName(t.eventPlayer) && <span> for {playerName(t.eventPlayer)}</span>}
+								<span className="muted small">{t.wakeAt === null ? ' running' : ' waiting'}</span>
+							</li>
+						))}
+					</ul>
+				)}
+			</section>
+			<section className="stack" aria-label="Rules log">
+				<h3>Log</h3>
+				{newest.length === 0 ? (
+					<p className="muted">Nothing logged yet.</p>
+				) : (
+					<ShowMore items={newest} limit={15} noun="entries">
+						{(visible) => (
+							<ol className="rule-log">
+								{visible.map((entry, i) => (
+									// The log has no ids; entries only ever get added.
+									<li key={`${String(entry.at)}-${String(i)}`} className={entry.level}>
+										<strong>{entry.rule}</strong> {entry.message}
+									</li>
+								))}
+							</ol>
+						)}
+					</ShowMore>
+				)}
+			</section>
 		</div>
 	);
 }
