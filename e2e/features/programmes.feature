@@ -29,3 +29,4 @@ Feature: Programmes
     And the host shows a buzzer
     And pretend player "Ben" buzzes
     Then the host sees that "Ben" buzzed first
+    And the host page is captured as "room"
