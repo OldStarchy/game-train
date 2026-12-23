@@ -7,6 +7,8 @@ call, or with a Twitch audience.
 
 This document records the decisions the code is built on. When a decision
 changes, update this file in the same PR.
+Who it's for and what they need, with the status of each, is in
+`user-stories.md`.
 
 ## Goals
 
@@ -758,11 +760,14 @@ The authoritative list is `layers` in `eslint.config.js`.
    prompts with staged scenes (saved state v3), host controls for teams,
    team points and tags, paged info tables, and Workshop-style rules
    (scripting).
-5. **Presets and wizards:** buzzer quiz, Noise Boys, prompt-and-vote;
-   programme save/share; screen and audience roles; parties and host
-   handover; Twitch sign-in.
-6. **AI-assisted authoring:** bring-your-own-key assistant for programme
-   editing, then declarative custom screens, then the sandboxed code tier.
+5. Onwards, in the order set out in `user-stories.md` ("Themes and proposed
+   order"): try it without an account; built-in programmes (finishing round
+   templates and the schedule); programme guides and settings; revisions
+   and undo/redo for programme edits; game night polish (recap and reveals,
+   private messages, team customisation, host plays too); sharing; the AI
+   assistant (then declarative custom screens and the sandboxed code tier).
+   Still to place: screen and audience roles, parties and host handover,
+   Twitch sign-in.
 
 ## Decision log
 
@@ -821,3 +826,4 @@ The authoritative list is `layers` in `eslint.config.js`.
 | 2026-12-23 | Queries return every row; phones show a preview plus the viewer's own row, then pages on request (protocol v5). Prompts fold standing tables to one line. Host lists fold after their first few entries.                                          |
 | 2026-12-23 | Games are scripted with Workshop-style rules (event, conditions, actions) built in a slot-by-slot editor; variables are game data; waits suspend saved threads; assignment procedures and the schedule become rule actions and host-button rules. |
 | 2026-12-23 | Programmes are saved in Supabase, private to their owner, created only by allow-listed hosts. They're prepared without players: the editor rehearses a game locally with pretend players. Game panels also show in a room before anyone joins.    |
+| 2026-12-24 | User stories (tinkerer, host, player, Joe Schmo, LLM assistant) are kept in user-stories.md with their status; they set the order of work after milestone 4.                                                                                      |
