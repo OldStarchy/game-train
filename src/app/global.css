@@ -1888,3 +1888,45 @@ textarea.json {
 .rule-editor > .action-tools {
 	justify-self: end;
 }
+
+/* Undo, redo and save, always in reach while editing a programme. */
+.edit-bar {
+	position: sticky;
+	top: 0;
+	z-index: 5;
+	display: flex;
+	align-items: center;
+	gap: var(--gap-sm);
+	margin: 0 -1rem;
+	padding: 0.6rem 1rem;
+	background: var(--bg);
+	border-bottom: 1px solid var(--border);
+}
+
+.edit-status {
+	flex: 1;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.versions {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	gap: var(--gap-sm);
+}
+
+.versions > li {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.25rem var(--gap);
+	padding: 0.5rem 0;
+	border-bottom: 1px solid var(--border);
+}
+
+.version-name {
+	display: grid;
+}

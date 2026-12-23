@@ -14,7 +14,8 @@ import {
 } from '../../../engine/programme';
 import { errorMessage } from '../../shared/messages';
 import { RequireHost } from '../HostRoute';
-import { saveNewProgramme } from './saving';
+import { storeDraft } from './draft';
+import { loadProgramme, saveNewProgramme } from './saving';
 
 /** The host's saved programmes: games prepared in advance. */
 export function ProgrammesRoute() {
@@ -85,6 +86,21 @@ function ProgrammeList() {
 		}
 	}
 
+	async function copyOwn(id: string) {
+		setError(undefined);
+		try {
+			const loaded = await loadProgramme(client, id);
+			if (!loaded.ok) {
+				setError(loaded.error);
+				return;
+			}
+			const name = `${loaded.programme.name.slice(0, 73)} (copy)`;
+			await copy({ ...loaded.programme, name });
+		} catch (err) {
+			setError(errorMessage(err));
+		}
+	}
+
 	async function importFile(e: ChangeEvent<HTMLInputElement>) {
 		const file = e.target.files?.[0];
 		e.target.value = '';
@@ -115,6 +131,7 @@ function ProgrammeList() {
 		setConfirmDelete(null);
 		try {
 			await deleteProgramme(client, id);
+			storeDraft(id, null);
 			setProgrammes((list) => list?.filter((p) => p.id !== id));
 		} catch (err) {
 			setError(errorMessage(err));
@@ -210,16 +227,27 @@ function ProgrammeList() {
 										</button>
 									</span>
 								) : (
-									<button
-										type="button"
-										className="link small"
-										aria-label={`Delete ${p.name}`}
-										onClick={() => {
-											setConfirmDelete(p.id);
-										}}
-									>
-										Delete
-									</button>
+									<span className="actions">
+										<button
+											type="button"
+											className="link small"
+											aria-label={`Copy ${p.name}`}
+											disabled={busy}
+											onClick={() => void copyOwn(p.id)}
+										>
+											Copy
+										</button>
+										<button
+											type="button"
+											className="link small"
+											aria-label={`Delete ${p.name}`}
+											onClick={() => {
+												setConfirmDelete(p.id);
+											}}
+										>
+											Delete
+										</button>
+									</span>
 								)}
 							</li>
 						))}

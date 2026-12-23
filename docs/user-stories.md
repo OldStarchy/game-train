@@ -18,7 +18,7 @@ _I want to explore the engine on my own to discover its capabilities._
 | Have multiple game programmes                                                                                     | Done    | Up to 100 per host.                                                                                                                           |
 | Share the game modes I've created with friends and the public                                                     | Partly  | Download and import a file. Missing: share links and a public gallery (which needs terms of use and moderation).                              |
 | Read documentation to see how things work                                                                         | Not yet | Needs a user guide and a rules reference, generated from the editor's catalog so it can't drift.                                              |
-| Snapshots or save points, and a robust undo/redo while I'm working                                                | Partly  | Game undo (no redo); rules are edited as a draft. Missing: programme revisions (save points), undo/redo for all edits.                        |
+| Snapshots or save points, and a robust undo/redo while I'm working                                                | Done    | Undo and redo for every programme edit, versions with every save, and unsaved work kept on the device. In a live game: undo, no redo.         |
 | Attach documentation for hosts and players, and a custom configuration interface so hosts can tweak things easily | Done    | Guides and typed settings, in the programme editor.                                                                                           |
 | Add mock players to help me test, and view and control their screens                                              | Done    | Pretend players in live rooms and in the programme editor's rehearsal, with phones you can tap.                                               |
 | Have a programme create and control mock players (bots that play a part, or fill a team)                          | Not yet | Rules that add pretend players and act for them (buzz, answer, pick).                                                                         |
@@ -68,7 +68,7 @@ _I want to help users achieve their goals by acting on their behalf._
 | An easy API that doesn't muddy my context                                                | Not yet | `ProgrammeEdit` commands as tools; read the programme as summaries and look up details on demand, not as one big JSON. |
 | Keep track of the user's requests so I don't forget earlier ones                         | Not yet | Notes attached to a programme: what was asked, what's done.                                                            |
 | Descriptions of pre-made programmes, to suggest one or start from it                     | Partly  | They exist; the assistant doesn't yet.                                                                                 |
-| Snapshots of the programme to revert changes that went wrong                             | Not yet | Programme revisions, shared with the tinkerer's save points.                                                           |
+| Snapshots of the programme to revert changes that went wrong                             | Partly  | Versions exist; the assistant doesn't yet.                                                                             |
 
 ## Key owner
 
@@ -90,9 +90,7 @@ is by how many stories each unblocks and how much later work depends on it.
    wins, with content tables, number answers, custom widgets and shared
    screens.
 3. **Programme guides and settings.** Done.
-4. **Safe to experiment.** Programme revisions (save points, restore) and
-   undo/redo for every edit, by making all edits `ProgrammeEdit` commands.
-   The assistant needs the same.
+4. **Safe to experiment.** Done: undo and redo, versions and save points.
 5. **Game night polish.** End-of-game recap with reveals (from a game
    history), captains customising their team, the host playing too,
    keyboard shortcuts, and bots controlled by programmes.

@@ -322,6 +322,41 @@ function snapshot(state: GameState, label: string): GameState {
 	});
 }
 
+/**
+ * Apply an action while a game is being set up, with nobody playing: rules
+ * are only being written, so none run, and there's no play to undo.
+ */
+export function reduceSetup(state: GameState, action: GameAction, ctx: ReducerContext): GameState {
+	switch (action.type) {
+		case 'set-rules':
+			return { ...state, script: setRules(state.script, action.rules) };
+		case 'load-programme':
+			return applyProgramme(state, action.programme);
+		case 'edit-programme':
+			return { ...state, ...action.change };
+		case 'roster':
+		case 'press':
+		case 'tick':
+		case 'use-control':
+			return state;
+		case 'manual':
+		case 'create-tag':
+		case 'delete-tag':
+		case 'define-tag':
+		case 'tag':
+		case 'move-to':
+		case 'make-teams':
+		case 'award':
+		case 'set-data':
+		case 'delete-data':
+		case 'set-private':
+		case 'undo':
+			return { ...reduceCore(state, action, ctx).state, undo: [] };
+		default:
+			return assertNever(action);
+	}
+}
+
 /** Apply an action, then let rules react: events, resumed waits, ongoing conditions. */
 export function reduceGame(
 	state: GameState,

@@ -1,15 +1,12 @@
+import { faRotateLeft, faRotateRight } from '@fortawesome/free-solid-svg-icons';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { updateProgramme } from '../../../backend/programmes';
 import { programmeRoute } from '../../../app/router';
 import { useServices } from '../../../app/services';
 import type { GameAction, GameState } from '../../../engine/game';
-import {
-	programmeFromState,
-	ProgrammeSchema,
-	stateFromProgramme,
-	type Programme,
-} from '../../../engine/programme';
+import { ProgrammeSchema, type Programme } from '../../../engine/programme';
 import { errorMessage } from '../../shared/messages';
 import { RequireHost } from '../HostRoute';
 import { InspectorPanel } from '../InspectorPanel';
@@ -25,6 +22,8 @@ import { PretendCounter, PretendPhones, pretendPlayers } from '../pretend';
 import { useGameEngine } from '../useGameEngine';
 import { downloadHref, fileName, loadProgramme, startGameFrom, toSave } from './saving';
 import { Panel } from '../../shared/Panel';
+import { useProgrammeEditor } from './useProgrammeEditor';
+import { VersionsPanel } from './VersionsPanel';
 
 /** Edit a saved programme, and rehearse it with pretend players. */
 export function ProgrammeEditorRoute() {
@@ -42,7 +41,7 @@ export function ProgrammeEditorRoute() {
 function Loader({ id }: { id: string }) {
 	const { client } = useServices();
 	const [result, setResult] = useState<
-		{ ok: true; programme: Programme } | { ok: false; error: string } | undefined
+		{ ok: true; programme: Programme; savedAt: string } | { ok: false; error: string } | undefined
 	>(undefined);
 
 	useEffect(() => {
@@ -67,12 +66,7 @@ function Loader({ id }: { id: string }) {
 			</p>
 		);
 	}
-	return <ProgrammeEditor id={id} programme={result.programme} />;
-}
-
-/** Programme parts, compared to see whether there's anything unsaved. */
-function snapshot(state: GameState, name: string, description: string): string {
-	return JSON.stringify(programmeFromState(state, { name: name.trim(), description }));
+	return <ProgrammeEditor id={id} programme={result.programme} savedAt={result.savedAt} />;
 }
 
 /**
@@ -94,29 +88,26 @@ function changesProgramme(action: GameAction): boolean {
 	return PROGRAMME_ACTIONS.has(action.type) || (action.type === 'tag' && 'tag' in action.on);
 }
 
-function ProgrammeEditor({ id, programme }: { id: string; programme: Programme }) {
+function ProgrammeEditor({
+	id,
+	programme: loaded,
+	savedAt,
+}: {
+	id: string;
+	programme: Programme;
+	savedAt: string;
+}) {
 	const { client } = useServices();
 	const navigate = useNavigate();
-	const [name, setName] = useState(programme.name);
-	const [description, setDescription] = useState(programme.description);
-	const setup = useGameEngine(() => stateFromProgramme(programme));
-	const [saved, setSaved] = useState(() =>
-		snapshot(stateFromProgramme(programme), programme.name, programme.description),
-	);
+	const editor = useProgrammeEditor(id, loaded, savedAt);
+	const { programme, state, dispatch, dirty } = editor;
+	const [lastSave, setLastSave] = useState(savedAt);
 	const [rehearsal, setRehearsal] = useState<number | null>(null);
 	const [status, setStatus] = useState<
 		{ kind: 'idle' | 'busy' } | { kind: 'error'; message: string }
 	>({ kind: 'idle' });
 
-	const current = snapshot(setup.state, name, description);
-	const dirty = current !== saved;
-	const parsed = useMemo(
-		() =>
-			ProgrammeSchema.safeParse(
-				programmeFromState(setup.state, { name: name.trim(), description }),
-			),
-		[setup.state, name, description],
-	);
+	const parsed = useMemo(() => ProgrammeSchema.safeParse(programme), [programme]);
 	const problem = parsed.success
 		? null
 		: (parsed.error.issues[0]?.message ?? "This programme can't be saved yet.");
@@ -137,8 +128,9 @@ function ProgrammeEditor({ id, programme }: { id: string; programme: Programme }
 		if (!parsed.success) return;
 		setStatus({ kind: 'busy' });
 		try {
-			await updateProgramme(client, id, toSave(parsed.data));
-			setSaved(current);
+			const at = await updateProgramme(client, id, toSave(parsed.data));
+			editor.markSaved(programme, at);
+			setLastSave(at);
 			setStatus({ kind: 'idle' });
 		} catch (e) {
 			setStatus({ kind: 'error', message: errorMessage(e) });
@@ -160,6 +152,12 @@ function ProgrammeEditor({ id, programme }: { id: string; programme: Programme }
 	}
 
 	const busy = status.kind === 'busy';
+	const canSave = !busy && dirty && parsed.success;
+	useShortcuts({
+		undo: rehearsal === null ? editor.undo : null,
+		redo: rehearsal === null ? editor.redo : null,
+		save: canSave ? () => void save() : null,
+	});
 
 	return (
 		<div className="stack-lg">
@@ -170,10 +168,10 @@ function ProgrammeEditor({ id, programme }: { id: string; programme: Programme }
 				<input
 					id="programme-title"
 					className="title-input"
-					value={name}
+					value={programme.name}
 					maxLength={80}
 					onChange={(e) => {
-						setName(e.target.value);
+						editor.change({ name: e.target.value });
 					}}
 				/>
 				<label htmlFor="programme-description">Description</label>
@@ -181,19 +179,12 @@ function ProgrammeEditor({ id, programme }: { id: string; programme: Programme }
 					id="programme-description"
 					rows={2}
 					maxLength={500}
-					value={description}
+					value={programme.description}
 					onChange={(e) => {
-						setDescription(e.target.value);
+						editor.change({ description: e.target.value });
 					}}
 				/>
 				<div className="actions programme-actions">
-					<button
-						type="button"
-						disabled={busy || !dirty || !parsed.success}
-						onClick={() => void save()}
-					>
-						{dirty ? 'Save' : 'Saved'}
-					</button>
 					<button
 						type="button"
 						className="secondary"
@@ -212,13 +203,85 @@ function ProgrammeEditor({ id, programme }: { id: string; programme: Programme }
 						</a>
 					)}
 				</div>
-				{problem && <p className="error small">{problem}</p>}
 				{status.kind === 'error' && (
 					<p className="error" role="alert">
 						{status.message}
 					</p>
 				)}
 			</header>
+
+			<div className="edit-bar" role="toolbar" aria-label="Editing">
+				{rehearsal === null && (
+					<>
+						<button
+							type="button"
+							className="secondary small"
+							disabled={editor.undoLabel === null}
+							onClick={editor.undo}
+							aria-label={editor.undoLabel ? `Undo ${editor.undoLabel}` : 'Undo'}
+							title={editor.undoLabel ? `Undo ${editor.undoLabel}` : undefined}
+						>
+							<FontAwesomeIcon icon={faRotateLeft} />
+						</button>
+						<button
+							type="button"
+							className="secondary small"
+							disabled={editor.redoLabel === null}
+							onClick={editor.redo}
+							aria-label={editor.redoLabel ? `Redo ${editor.redoLabel}` : 'Redo'}
+							title={editor.redoLabel ? `Redo ${editor.redoLabel}` : undefined}
+						>
+							<FontAwesomeIcon icon={faRotateRight} />
+						</button>
+					</>
+				)}
+				<p className="edit-status small" role="status">
+					{problem && dirty ? (
+						<span className="error">{problem}</span>
+					) : dirty ? (
+						'Unsaved changes'
+					) : (
+						<span className="muted">All changes saved</span>
+					)}
+				</p>
+				<button type="button" className="small" disabled={!canSave} onClick={() => void save()}>
+					{dirty ? 'Save' : 'Saved'}
+				</button>
+			</div>
+
+			{editor.recovered !== 'none' && (
+				<div className="card stack" role="status">
+					{editor.recovered === 'restored' ? (
+						<p>Picked up changes you hadn't saved. Undo to go back to the saved version.</p>
+					) : (
+						<p>
+							This device has unsaved changes to an older version of this programme, which has been
+							saved since. Use them instead? You can undo that.
+						</p>
+					)}
+					<div className="actions">
+						{editor.recovered !== 'restored' && (
+							<button
+								type="button"
+								onClick={() => {
+									editor.settleRecovered(true);
+								}}
+							>
+								Use them
+							</button>
+						)}
+						<button
+							type="button"
+							className="secondary"
+							onClick={() => {
+								editor.settleRecovered(false);
+							}}
+						>
+							{editor.recovered === 'restored' ? 'OK' : 'Discard them'}
+						</button>
+					</div>
+				</div>
+			)}
 
 			{rehearsal === null ? (
 				<>
@@ -238,19 +301,26 @@ function ProgrammeEditor({ id, programme }: { id: string; programme: Programme }
 							Start rehearsing
 						</button>
 					</Panel>
-					<GuidePanel state={setup.state} dispatch={setup.dispatch} />
-					<SettingsPanel state={setup.state} dispatch={setup.dispatch} />
-					<ContentPanel state={setup.state} dispatch={setup.dispatch} />
-					<WidgetsPanel state={setup.state} dispatch={setup.dispatch} players={[]} />
-					<TagsPanel state={setup.state} dispatch={setup.dispatch} players={[]} />
-					<RulesPanel state={setup.state} dispatch={setup.dispatch} />
-					<InspectorPanel state={setup.state} dispatch={setup.dispatch} players={[]} />
+					<GuidePanel state={state} dispatch={dispatch} />
+					<SettingsPanel state={state} dispatch={dispatch} />
+					<ContentPanel state={state} dispatch={dispatch} />
+					<WidgetsPanel state={state} dispatch={dispatch} players={[]} />
+					<TagsPanel state={state} dispatch={dispatch} players={[]} />
+					<RulesPanel state={state} dispatch={dispatch} running={false} />
+					<InspectorPanel state={state} dispatch={dispatch} players={[]} />
+					<VersionsPanel
+						id={id}
+						savedAt={lastSave}
+						onRestore={(restored, from) => {
+							editor.change(restored, `go back to ${from}`);
+						}}
+					/>
 				</>
 			) : (
 				<Rehearsal
 					key={rehearsal}
-					base={setup.state}
-					onProgrammeChange={setup.dispatch}
+					base={state}
+					onProgrammeChange={dispatch}
 					onStop={() => {
 						setRehearsal(null);
 					}}
@@ -258,6 +328,43 @@ function ProgrammeEditor({ id, programme }: { id: string; programme: Programme }
 			)}
 		</div>
 	);
+}
+
+/** Whether typing goes to this element, so it handles undo itself. */
+function takesTyping(target: EventTarget | null): boolean {
+	return (
+		target instanceof HTMLTextAreaElement ||
+		(target instanceof HTMLInputElement && !['checkbox', 'radio', 'button'].includes(target.type))
+	);
+}
+
+/** Ctrl or ⌘ with S, Z, Shift+Z or Y. Null: not available now. */
+function useShortcuts(actions: Record<'undo' | 'redo' | 'save', (() => void) | null>) {
+	const latest = useRef(actions);
+	useEffect(() => {
+		latest.current = actions;
+	});
+	useEffect(() => {
+		const onKey = (e: KeyboardEvent) => {
+			if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+			const key = e.key.toLowerCase();
+			const action =
+				key === 's'
+					? 'save'
+					: key === 'y' || (key === 'z' && e.shiftKey)
+						? 'redo'
+						: key === 'z'
+							? 'undo'
+							: null;
+			if (action === null || (action !== 'save' && takesTyping(e.target))) return;
+			e.preventDefault();
+			latest.current[action]?.();
+		};
+		window.addEventListener('keydown', onKey);
+		return () => {
+			window.removeEventListener('keydown', onKey);
+		};
+	}, []);
 }
 
 // ---------------------------------------------------------------------------

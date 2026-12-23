@@ -19,16 +19,19 @@ import { idFor } from '../ids';
 import { Disclosure, Panel } from '../../shared/Panel';
 
 /**
- * The rules editor. Edits are made to a draft and applied together, so a
- * half-built rule never runs; the draft is checked against the rule schema
- * before it's applied.
+ * The rules editor. In a running game (`running`), edits are made to a draft
+ * and applied together, so a half-built rule never runs; the draft is checked
+ * against the rule schema before it's applied. In a programme nothing runs,
+ * so edits go straight in, where they can be undone one by one.
  */
 export function RulesPanel({
 	state,
 	dispatch,
+	running = true,
 }: {
 	state: GameState;
 	dispatch: (action: GameAction) => void;
+	running?: boolean;
 }) {
 	const applied = state.script.rules;
 	// null: no local edits, so show what's applied.
@@ -46,7 +49,8 @@ export function RulesPanel({
 			});
 
 	const edit = (next: readonly Rule[]) => {
-		setDraft(next);
+		if (running) setDraft(next);
+		else dispatch({ type: 'set-rules', rules: next });
 	};
 	const update = (id: string, change: (rule: Rule) => Rule) => {
 		edit(rules.map((r) => (r.id === id ? change(r) : r)));
@@ -75,6 +79,13 @@ export function RulesPanel({
 		>
 			<ScopeContext.Provider value={scope}>
 				<div className="stack">
+					{!running && problems.length > 0 && (
+						<ul className="problems" aria-label="Problems">
+							{problems.map((p) => (
+								<li key={p}>{p}</li>
+							))}
+						</ul>
+					)}
 					{dirty && (
 						<div className="card stack rules-apply" role="status">
 							<p>

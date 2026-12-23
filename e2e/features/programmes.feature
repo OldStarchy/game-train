@@ -6,7 +6,6 @@ Feature: Programmes
   Scenario: A host prepares and rehearses a game alone, then runs it with players
     Given a host has a new programme called "Quiz night"
     When the host adds the example rule "Point for the buzz winner"
-    And the host applies the rules
     And the host saves the programme
     And the host starts rehearsing
     And the host shows a buzzer
@@ -29,3 +28,18 @@ Feature: Programmes
     And the host shows a buzzer
     And pretend player "Ben" buzzes
     Then the host sees that "Ben" buzzed first
+
+  Scenario: Experiments with a programme can always be taken back
+    Given a host has a new programme called "Trials"
+    When the host adds the example rule "Point for the buzz winner"
+    And the host undoes "add rule Point for the buzz winner"
+    Then the programme has no rule "Point for the buzz winner"
+    When the host redoes "add rule Point for the buzz winner"
+    And the programme editor is reloaded without saving
+    Then the host is told unsaved changes were picked up
+    And the programme has the rule "Point for the buzz winner"
+    When the host saves the programme
+    And the host goes back to the first version
+    Then the programme has no rule "Point for the buzz winner"
+    When the host undoes "go back to"
+    Then the programme has the rule "Point for the buzz winner"

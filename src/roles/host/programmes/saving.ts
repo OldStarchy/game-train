@@ -16,10 +16,11 @@ export function toSave(programme: Programme): ProgrammeToSave {
 export async function loadProgramme(
 	client: Client,
 	id: string,
-): Promise<{ ok: true; programme: Programme } | { ok: false; error: string }> {
+): Promise<{ ok: true; programme: Programme; savedAt: string } | { ok: false; error: string }> {
 	const saved = await getProgramme(client, id);
 	if (!saved) return { ok: false, error: "That programme doesn't exist, or isn't yours." };
-	return parseProgramme(saved.body);
+	const parsed = parseProgramme(saved.body);
+	return parsed.ok ? { ...parsed, savedAt: saved.updatedAt } : parsed;
 }
 
 /** Save a new copy of a programme; returns its id. */

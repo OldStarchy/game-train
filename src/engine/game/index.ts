@@ -8,6 +8,7 @@ export {
 export { infoBlockFor, runQuery, type InfoWidget, type Query, type QueryContext } from './query';
 export {
 	reduceGame,
+	reduceSetup,
 	scriptHost,
 	type GameAction,
 	type GameContext,

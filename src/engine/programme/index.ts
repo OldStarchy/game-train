@@ -8,3 +8,4 @@ export {
 	type Programme,
 } from './schema';
 export { BUILT_IN } from './builtin';
+export { edit, redo, startEditing, undo, type Editing, type Step } from './history';

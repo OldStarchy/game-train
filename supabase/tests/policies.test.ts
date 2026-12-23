@@ -482,6 +482,127 @@ describe('programmes', () => {
 	});
 });
 
+describe('programme versions', () => {
+	interface Version {
+		id: string;
+		label: string | null;
+		n: number;
+	}
+
+	async function programme() {
+		const host = await db.createUser(false);
+		await allowHost(host);
+		const [row] = await db.as<{ id: string }>(
+			host,
+			`insert into public.programmes (name, schema_version, body) values ('Quiz', 1, '{"n":0}') returning id`,
+		);
+		if (!row) throw new Error('programme insert returned nothing');
+		const save = (n: number) =>
+			db.as(host, 'update public.programmes set body = $2::jsonb where id = $1', [
+				row.id,
+				JSON.stringify({ n }),
+			]);
+		const versions = (user = host) =>
+			db.as<Version>(
+				user,
+				`select id, label, (body ->> 'n')::int as n from public.programme_revisions
+				where programme_id = $1 order by created_at desc`,
+				[row.id],
+			);
+		return { host, id: row.id, save, versions };
+	}
+
+	it('are recorded with each save that changes something', async () => {
+		const { host, id, save, versions } = await programme();
+		await save(1);
+		await save(1);
+		await db.as(host, "update public.programmes set name = 'Renamed' where id = $1", [id]);
+		await save(2);
+		expect((await versions()).map((v) => v.n)).toEqual([2, 1, 0]);
+	});
+
+	it('make way for newer ones, unless named', async () => {
+		const { host, save, versions } = await programme();
+		const [first] = await versions();
+		await db.as(host, "update public.programme_revisions set label = 'Start' where id = $1", [
+			first?.id,
+		]);
+		for (let n = 1; n <= 35; n++) await save(n);
+		const kept = await versions();
+		expect(kept).toHaveLength(31);
+		expect(kept.at(-1)).toMatchObject({ n: 0, label: 'Start' });
+		expect(kept.at(-2)?.n).toBe(6);
+	});
+
+	it("are private to the programme's owner", async () => {
+		const { versions } = await programme();
+		const other = await db.createUser(false);
+		await allowHost(other);
+		const [version] = await versions();
+		expect(await versions(other)).toEqual([]);
+		expect(
+			await db.as(
+				other,
+				"update public.programme_revisions set label = 'Mine' where id = $1 returning id",
+				[version?.id],
+			),
+		).toEqual([]);
+		expect(
+			await db.as(other, 'delete from public.programme_revisions where id = $1 returning id', [
+				version?.id,
+			]),
+		).toEqual([]);
+		expect(await versions()).toHaveLength(1);
+	});
+
+	it("can't be written or rewritten, only named and deleted", async () => {
+		const { host, id, versions } = await programme();
+		expect(
+			await failure(
+				db.as(
+					host,
+					"insert into public.programme_revisions (programme_id, schema_version, body) values ($1, 1, '{}')",
+					[id],
+				),
+			),
+		).toMatch(/permission denied/);
+		expect(await failure(db.as(host, "update public.programme_revisions set body = '{}'"))).toMatch(
+			/permission denied/,
+		);
+		const [version] = await versions();
+		await db.as(host, 'delete from public.programme_revisions where id = $1', [version?.id]);
+		expect(await versions()).toEqual([]);
+	});
+
+	it('limits how many can be kept by name', async () => {
+		const { host, id, save, versions } = await programme();
+		await db.admin(
+			`insert into public.programme_revisions (programme_id, schema_version, body, label)
+			select $1, 1, '{}', 'v' || n from generate_series(1, 20) n`,
+			[id],
+		);
+		await save(1);
+		const [latest] = await versions();
+		const name = (label: string) =>
+			db.as(host, 'update public.programme_revisions set label = $2 where id = $1', [
+				latest?.id,
+				label,
+			]);
+		expect(await failure(name('One more'))).toMatch(/Too many save points/);
+		// Renaming one that's already named is fine.
+		await db.as(host, "update public.programme_revisions set label = 'Better' where label = 'v1'");
+	});
+
+	it('go with their programme', async () => {
+		const { host, id, save } = await programme();
+		await save(1);
+		await db.as(host, 'delete from public.programmes where id = $1', [id]);
+		expect(
+			await db.admin('select id from public.programme_revisions where programme_id = $1', [id]),
+		).toEqual([]);
+	});
+});
+
 describe('retention', () => {
 	it('purges idle rooms and stale anonymous users, keeping active ones', async () => {
 		const host = await db.createUser(false);

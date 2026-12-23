@@ -65,6 +65,19 @@ export interface Database {
 				Update: { name?: string; schema_version?: number; body?: Json };
 				Relationships: [];
 			};
+			programme_revisions: {
+				Row: {
+					id: string;
+					programme_id: string;
+					schema_version: number;
+					body: Json;
+					label: string | null;
+					created_at: string;
+				};
+				Insert: { [_ in never]: never };
+				Update: { label?: string | null };
+				Relationships: [];
+			};
 		};
 		Views: { [_ in never]: never };
 		Functions: {

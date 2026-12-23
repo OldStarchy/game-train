@@ -69,23 +69,75 @@ export async function createProgramme(client: Client, programme: ProgrammeToSave
 	return data.id;
 }
 
+/** Save over a programme; returns when, as the database has it. */
 export async function updateProgramme(
 	client: Client,
 	id: string,
 	programme: ProgrammeToSave,
-): Promise<void> {
-	const { error } = await client
+): Promise<string> {
+	const { data, error } = await client
 		.from('programmes')
 		.update({
 			name: programme.name,
 			schema_version: programme.schemaVersion,
 			body: programme.body,
 		})
-		.eq('id', id);
+		.eq('id', id)
+		.select('updated_at')
+		.single();
 	if (error) throw toBackendError(error);
+	return data.updated_at;
 }
 
 export async function deleteProgramme(client: Client, id: string): Promise<void> {
 	const { error } = await client.from('programmes').delete().eq('id', id);
+	if (error) throw toBackendError(error);
+}
+
+// --- Versions -----------------------------------------------------------------
+
+/** A saved version of a programme. The database makes one with every save. */
+export interface RevisionSummary {
+	id: string;
+	/** Named versions are kept; others make way for newer ones. */
+	label: string | null;
+	createdAt: string;
+}
+
+export async function listRevisions(
+	client: Client,
+	programmeId: string,
+): Promise<RevisionSummary[]> {
+	const { data, error } = await client
+		.from('programme_revisions')
+		.select('id, label, created_at')
+		.eq('programme_id', programmeId)
+		.order('created_at', { ascending: false });
+	if (error) throw toBackendError(error);
+	return data.map((row) => ({ id: row.id, label: row.label, createdAt: row.created_at }));
+}
+
+/** A version's programme, as saved: validate it before use. */
+export async function getRevision(client: Client, id: string): Promise<unknown> {
+	const { data, error } = await client
+		.from('programme_revisions')
+		.select('body')
+		.eq('id', id)
+		.single();
+	if (error) throw toBackendError(error);
+	return data.body;
+}
+
+export async function labelRevision(
+	client: Client,
+	id: string,
+	label: string | null,
+): Promise<void> {
+	const { error } = await client.from('programme_revisions').update({ label }).eq('id', id);
+	if (error) throw toBackendError(error);
+}
+
+export async function deleteRevision(client: Client, id: string): Promise<void> {
+	const { error } = await client.from('programme_revisions').delete().eq('id', id);
 	if (error) throw toBackendError(error);
 }

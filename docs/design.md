@@ -281,11 +281,10 @@ internet is skewed by each player's latency. So:
 - Built via **presets** and **wizards**: a wizard is a form that produces
   segment config for a segment type. The host can also edit programmes
   directly.
-- **All edits are commands.** Wizards, the manual editor and the AI assistant
-  all produce the same `ProgrammeEdit` operations (define a tag, add or
-  change a round template, add/move/remove a scheduled round, define an info
-  widget's query, …). This gives one validation path, undo, and
-  reviewable diffs ("the assistant wants to make these 3 changes").
+- **Every edit is one step back.** Editors and the AI assistant all produce
+  the next version of the programme; the editor compares versions to name the
+  step ("rule Wrong answer") and to show what a proposed change touches. See
+  _Undo and versions_.
 - The `manual` segment type is the improvisation toolkit: the host pushes any
   widget to any set of devices and scores freely. Every automated segment type
   also allows manual override.
@@ -314,6 +313,28 @@ A live room can have pretend players too, alongside real ones. They exist
 only on the host's device: they're in the engine's roster, so rules, teams
 and scoreboards include them, but they aren't room members and nothing is
 sent for them.
+
+#### Undo and versions
+
+Three layers, from seconds to weeks:
+
+- **Undo and redo** while editing (`engine/programme/history.ts`). The editor
+  holds whole versions of the programme; unchanged parts are shared, so 200
+  steps are cheap. Typing in one field is one step until a pause. Nothing
+  needs to say how to reverse itself, so a new panel is undoable as soon as it
+  exists. Rules in a programme don't run while it's edited (`reduceSetup`), so
+  rule edits go straight in; only a live game or a rehearsal needs the draft
+  and "Apply".
+- **Unsaved changes** are kept on the device as they're made and picked up
+  when the programme is next opened, as an undoable step. If it has been saved
+  since (from another device), the host is asked first.
+- **Versions**: the database records one with every save that changes the
+  body, in a trigger, so no client can skip it. The latest 30 are kept; a
+  named one is a save point and stays until deleted (at most 20). Going back
+  to one is an edit like any other.
+
+Undo in a live game is separate: it reverts what the host did in play, and
+never players' input.
 
 ### Tags, game data and the schedule
 
@@ -716,7 +737,7 @@ An in-app assistant (Claude) helps hosts build programmes and custom screens.
 
 **Programme editing.** The assistant gets tools whose inputs are the
 programme's own Zod schemas exported as JSON Schema, and it produces
-`ProgrammeEdit` commands. Every proposed change goes through the same
+a new version of the programme. Every proposed change goes through the same
 validation as a hand-made edit, then the host previews the diff and accepts or
 rejects it. The assistant can't produce a programme the engine can't run.
 
@@ -920,3 +941,5 @@ The authoritative list is `layers` in `eslint.config.js`.
 | 2026-12-24 | Built-in games are programmes (data) made only with what the editor offers, not round types in code. This replaces the planned round templates.                                                                                                   |
 | 2026-12-24 | Shared screens join like players but have the `screen` role rather than a tag, so they're never counted, scored or put in teams. They sign in separately so the host's browser can run one.                                                       |
 | 2026-12-24 | Editor blocks fold to an icon and pseudo-code, folded by default and never truncated, with Font Awesome Free for the icons.                                                                                                                       |
+| 2026-12-24 | Programme undo keeps whole versions and names steps by comparing them, instead of `ProgrammeEdit` commands with inverses: every editor, present or future, is covered without extra code.                                                         |
+| 2026-12-24 | The database records a version of a programme with every save; named versions are kept. Unsaved changes are kept on the device.                                                                                                                   |
