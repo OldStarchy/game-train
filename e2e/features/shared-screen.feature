@@ -9,14 +9,17 @@ Feature: Ready-made games and shared screens
     When the host lets everyone in, with the TV
     Then the TV shows "Animals"
     And "Alice" can read how to play
+    And captured as "lobby"
     When the host taps "200"
     Then the TV shows "The galaxy we live in"
     When the host taps "Open buzzers"
     And "Bob" buzzes
     Then the TV shows "Bob"
+    And captured as "buzz"
     When the host taps "Right"
     Then the TV shows "The Milky Way"
     And every player sees that "Bob" has 200 points
+    And dashboard captured
 
   Scenario: Guesses are numbers, and the closest wins
     Given a host has started the ready-made game "Closest wins"
