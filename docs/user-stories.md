@@ -62,13 +62,13 @@ _I want to play or host a game, but I don't want to get caught up in the details
 
 _I want to help users achieve their goals by acting on their behalf._
 
-| Story                                                                                    | Status  | Notes                                                                                                                  |
-| ---------------------------------------------------------------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Documentation about the app to reference when answering questions or fulfilling requests | Not yet | The same generated reference as the user guide, in a form for tools.                                                   |
-| An easy API that doesn't muddy my context                                                | Not yet | `ProgrammeEdit` commands as tools; read the programme as summaries and look up details on demand, not as one big JSON. |
-| Keep track of the user's requests so I don't forget earlier ones                         | Not yet | Notes attached to a programme: what was asked, what's done.                                                            |
-| Descriptions of pre-made programmes, to suggest one or start from it                     | Partly  | They exist; the assistant doesn't yet.                                                                                 |
-| Snapshots of the programme to revert changes that went wrong                             | Partly  | Versions exist; the assistant doesn't yet.                                                                             |
+| Story                                                                                    | Status  | Notes                                                                                                                                       |
+| ---------------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Documentation about the app to reference when answering questions or fulfilling requests | Not yet | The same generated reference as the user guide, in a form for tools.                                                                        |
+| An easy API that doesn't muddy my context                                                | Not yet | Small editing tools that each produce the next version; read the programme as summaries and look up details on demand, not as one big JSON. |
+| Keep track of the user's requests so I don't forget earlier ones                         | Not yet | Notes attached to a programme: what was asked, what's done.                                                                                 |
+| Descriptions of pre-made programmes, to suggest one or start from it                     | Partly  | They exist; the assistant doesn't yet.                                                                                                      |
+| Snapshots of the programme to revert changes that went wrong                             | Partly  | Versions exist; the assistant doesn't yet.                                                                                                  |
 
 ## Key owner
 
@@ -97,7 +97,7 @@ is by how many stories each unblocks and how much later work depends on it.
 6. **Sharing.** Share links (a read-only copy anyone with the link can
    import), then a public gallery, which needs the terms-of-use page and
    moderation.
-7. **AI assistant.** Generated reference docs, `ProgrammeEdit` tools,
+7. **AI assistant.** Generated reference docs, editing tools,
    per-programme request notes, built-in programmes as starting points,
    revisions to roll back. Keys: bring your own, or a key owner's shared
    key used through the server, for users they've granted it to.
