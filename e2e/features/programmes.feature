@@ -22,3 +22,10 @@ Feature: Programmes
     Then the host sees that "Bob" buzzed first
     When the host clears the screens
     Then every player sees that "Bob" has 1 point
+
+  Scenario: A host tries out a live room on their own with pretend players
+    Given a host has created a game called "Solo test"
+    When the host adds 2 pretend players
+    And the host shows a buzzer
+    And pretend player "Ben" buzzes
+    Then the host sees that "Ben" buzzed first

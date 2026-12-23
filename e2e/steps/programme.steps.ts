@@ -51,3 +51,10 @@ When('the host starts a game from the programme', async ({ game }) => {
 	await expect(host.locator('.code')).toHaveText(/^[A-Z0-9]{5}$/);
 	game.code = ((await host.locator('.code').textContent()) ?? '').trim();
 });
+
+When('the host adds {int} pretend player(s)', async ({ game }, count: number) => {
+	for (let i = 0; i < count; i++) {
+		await game.host.getByRole('button', { name: 'One more pretend player' }).click();
+	}
+	await expect(game.host.getByRole('article', { name: /'s phone$/ })).toHaveCount(count);
+});

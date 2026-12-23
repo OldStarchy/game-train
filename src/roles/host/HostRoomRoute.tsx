@@ -15,6 +15,7 @@ import { ManualPanel } from './ManualPanel';
 import { ShowMore } from '../../widgets/ShowMore';
 import { InspectorPanel } from './InspectorPanel';
 import { RoomProgrammePanel } from './programmes/RoomProgrammePanel';
+import { PretendCounter, PretendPhones, useRoomPretendPlayers } from './pretend';
 import { RuleButtons, RulesPanel } from './rules/RulesPanel';
 import { TagsPanel } from './TagsPanel';
 import { useGame } from './useGame';
@@ -128,7 +129,9 @@ function RoomControl({
 		store.current?.setMembers(players);
 	}, [store, players]);
 
-	const game = useGame(room.id, store, players);
+	const { pretend, setCount: setPretendCount } = useRoomPretendPlayers(room.id);
+	const everyone = useMemo(() => [...players, ...pretend], [players, pretend]);
+	const game = useGame(room.id, store, players, pretend);
 
 	useEffect(() => {
 		store.current?.setRoom({ name: room.name, status: room.status });
@@ -256,18 +259,37 @@ function RoomControl({
 				</section>
 			)}
 
+			{!ended && (approved.length === 0 || pretend.length > 0) && (
+				<section className="card stack" aria-labelledby="pretend-heading">
+					<h2 id="pretend-heading">Try it on your own</h2>
+					<p className="muted small">
+						Add pretend players, then tap their phones here to buzz and answer for them. Remove them
+						before you play for real.
+					</p>
+					<PretendCounter count={pretend.length} onChange={setPretendCount} />
+					{pretend.length > 0 && (
+						<PretendPhones
+							pretend={pretend}
+							players={everyone}
+							state={game.state}
+							dispatch={game.dispatch}
+						/>
+					)}
+				</section>
+			)}
+
 			{!ended && <RuleButtons state={game.state} dispatch={game.dispatch} />}
 
 			{!ended && (
 				<ManualPanel
 					state={game.state}
 					dispatch={game.dispatch}
-					players={players}
+					players={everyone}
 					drafts={game.drafts}
 				/>
 			)}
 
-			{!ended && <TagsPanel state={game.state} dispatch={game.dispatch} players={players} />}
+			{!ended && <TagsPanel state={game.state} dispatch={game.dispatch} players={everyone} />}
 
 			{!ended && <RulesPanel state={game.state} dispatch={game.dispatch} />}
 
@@ -275,11 +297,22 @@ function RoomControl({
 				<RoomProgrammePanel state={game.state} dispatch={game.dispatch} roomName={room.name} />
 			)}
 
-			{!ended && <InspectorPanel state={game.state} dispatch={game.dispatch} players={players} />}
+			{!ended && <InspectorPanel state={game.state} dispatch={game.dispatch} players={everyone} />}
 
 			<section className="stack">
 				<h2>Players ({approved.length})</h2>
 				{approved.length === 0 && <p className="muted">No one has joined yet.</p>}
+				{!ended && approved.length > 0 && pretend.length === 0 && (
+					<button
+						type="button"
+						className="link small"
+						onClick={() => {
+							setPretendCount(1);
+						}}
+					>
+						Add a pretend player
+					</button>
+				)}
 				<ShowMore items={snap.roster} limit={12} noun="players" pinned={(p) => !p.connected}>
 					{(visible) => (
 						<ul className="members">

@@ -20,7 +20,7 @@ _I want to explore the engine on my own to discover its capabilities._
 | Read documentation to see how things work                                                                         | Not yet | Needs a user guide and a rules reference, generated from the editor's catalog so it can't drift.                       |
 | Snapshots or save points, and a robust undo/redo while I'm working                                                | Partly  | Game undo (no redo); rules are edited as a draft. Missing: programme revisions (save points), undo/redo for all edits. |
 | Attach documentation for hosts and players, and a custom configuration interface so hosts can tweak things easily | Not yet | Programme guides (host and player) and programme settings: typed options shown to the host as a simple form.           |
-| Add mock players to help me test, and view and control their screens                                              | Done    | Pretend players in the programme editor's rehearsal, with phones you can tap. Missing: pretend players in a live room. |
+| Add mock players to help me test, and view and control their screens                                              | Done    | Pretend players in live rooms and in the programme editor's rehearsal, with phones you can tap.                        |
 | Have a programme create and control mock players (bots that play a part, or fill a team)                          | Not yet | Rules that add pretend players and act for them (buzz, answer, pick).                                                  |
 
 ## Host
@@ -98,8 +98,7 @@ is by how many stories each unblocks and how much later work depends on it.
    The assistant needs the same.
 5. **Game night polish.** End-of-game recap with reveals (from a game
    history), captains customising their team, the host playing too,
-   keyboard shortcuts, pretend players in live rooms, and bots controlled
-   by programmes.
+   keyboard shortcuts, and bots controlled by programmes.
 6. **Sharing.** Share links (a read-only copy anyone with the link can
    import), then a public gallery, which needs the terms-of-use page and
    moderation.

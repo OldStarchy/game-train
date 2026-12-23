@@ -55,6 +55,8 @@ function save(roomId: string, state: GameState): void {
 	}
 }
 
+const NO_ONE: readonly GamePlayer[] = [];
+
 /** Set up a new room's game before its page opens (from a programme). */
 export function seedRoomGame(roomId: string, state: GameState): void {
 	save(roomId, state);
@@ -68,9 +70,14 @@ export function seedRoomGame(roomId: string, state: GameState): void {
 export function useGame(
 	roomId: string,
 	store: SessionStore<HostSnapshot, HostSession>,
-	players: readonly GamePlayer[],
+	/** People in the room, with a device to send views to. */
+	members: readonly GamePlayer[],
+	/** Pretend players: in the game, but only on this device. */
+	pretend: readonly GamePlayer[] = NO_ONE,
 ) {
 	const { state, dispatch } = useGameEngine(() => load(roomId) ?? initialGameState());
+
+	const players = useMemo(() => [...members, ...pretend], [members, pretend]);
 
 	// Tell the engine who's in the room; rules react to players joining and leaving.
 	useEffect(() => {
@@ -115,7 +122,7 @@ export function useGame(
 		const session = store.current;
 		if (!session) return;
 		const ctx = { game: state, players };
-		for (const { userId: id } of players) {
+		for (const { userId: id } of members) {
 			const view = gameViewFor(id, ctx, pages.get(id));
 			const key = JSON.stringify(view);
 			if (sent.current.get(id) === key) continue;
@@ -123,16 +130,16 @@ export function useGame(
 			session.setView(id, view);
 		}
 		for (const id of sent.current.keys()) {
-			if (!players.some((p) => p.userId === id)) sent.current.delete(id);
+			if (!members.some((p) => p.userId === id)) sent.current.delete(id);
 		}
-	}, [store, state, players, pages]);
+	}, [store, state, players, members, pages]);
 
 	// Broadcast scores when they change.
 	const sentScores = useRef('');
 	useEffect(() => {
 		const session = store.current;
 		if (!session) return;
-		const scores = players.map(({ userId }) => ({
+		const scores = members.map(({ userId }) => ({
 			userId,
 			score: scoreOf(state, { player: userId }),
 		}));
@@ -140,7 +147,7 @@ export function useGame(
 		if (key === sentScores.current) return;
 		sentScores.current = key;
 		session.setScores(scores);
-	}, [store, state, players]);
+	}, [store, state, members]);
 
 	// Draft status of text answers, for the typing indicator. Presence, not game
 	// state: it isn't saved or undoable.

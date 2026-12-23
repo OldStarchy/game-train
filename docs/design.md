@@ -310,6 +310,11 @@ saved as one, and a programme can be loaded into a live game (keeping its
 players, their tags and scores; not undoable). Round templates and the
 schedule will be added to the programme as they're built.
 
+A live room can have pretend players too, alongside real ones. They exist
+only on the host's device: they're in the engine's roster, so rules, teams
+and scoreboards include them, but they aren't room members and nothing is
+sent for them.
+
 ### Tags, game data and the schedule
 
 Most game-show formats are a few round formats with different settings, run

@@ -3,22 +3,20 @@ import { useEffect, useMemo, useState } from 'react';
 import { updateProgramme } from '../../../backend/programmes';
 import { programmeRoute } from '../../../app/router';
 import { useServices } from '../../../app/services';
-import { gameViewFor, type GameAction, type GameState } from '../../../engine/game';
+import type { GameAction, GameState } from '../../../engine/game';
 import {
 	programmeFromState,
 	ProgrammeSchema,
 	stateFromProgramme,
 	type Programme,
 } from '../../../engine/programme';
-import { monotonicNow } from '../../../lib/clock';
-import { InfoBlockView } from '../../../widgets/InfoBlockView';
-import { WidgetView } from '../../../widgets/WidgetView';
 import { errorMessage } from '../../shared/messages';
 import { RequireHost } from '../HostRoute';
 import { InspectorPanel } from '../InspectorPanel';
-import { ManualPanel, type PanelPlayer } from '../ManualPanel';
+import { ManualPanel } from '../ManualPanel';
 import { RuleButtons, RulesPanel } from '../rules/RulesPanel';
 import { TagsPanel } from '../TagsPanel';
+import { PretendCounter, PretendPhones, pretendPlayers } from '../pretend';
 import { useGameEngine } from '../useGameEngine';
 import { downloadHref, fileName, loadProgramme, startGameFrom, toSave } from './saving';
 
@@ -256,21 +254,6 @@ function ProgrammeEditor({ id, programme }: { id: string; programme: Programme }
 // Rehearsal
 // ---------------------------------------------------------------------------
 
-const PRETEND_NAMES = ['Ava', 'Ben', 'Cleo', 'Dev', 'Eli', 'Fay', 'Gus', 'Hana', 'Ivy', 'Jo'];
-
-/** Fixed ids, so a rehearsal can be repeated the same way. */
-function pretendId(i: number): string {
-	return `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`;
-}
-
-function pretendPlayers(count: number): PanelPlayer[] {
-	return Array.from({ length: count }, (_, i) => ({
-		userId: pretendId(i),
-		name: PRETEND_NAMES[i] ?? `Player ${String(i + 1)}`,
-		avatar: null,
-	}));
-}
-
 function Rehearsal({
 	base,
 	onProgrammeChange,
@@ -307,49 +290,10 @@ function Rehearsal({
 					Rule and tag changes are kept in the programme. Everything else here is thrown away when
 					you stop.
 				</p>
-				<div className="row">
-					<span>Pretend players</span>
-					<span className="score-controls">
-						<button
-							type="button"
-							className="secondary small"
-							aria-label="One fewer pretend player"
-							disabled={count <= 1}
-							onClick={() => {
-								setCount((n) => n - 1);
-							}}
-						>
-							−
-						</button>
-						<span className="score" aria-label="Pretend players">
-							{count}
-						</span>
-						<button
-							type="button"
-							className="secondary small"
-							aria-label="One more pretend player"
-							disabled={count >= PRETEND_NAMES.length}
-							onClick={() => {
-								setCount((n) => n + 1);
-							}}
-						>
-							+
-						</button>
-					</span>
-				</div>
+				<PretendCounter count={count} min={1} onChange={setCount} />
 			</section>
 
-			<section className="pretend-phones" aria-label="Pretend players' phones">
-				{players.map((p) => (
-					<PretendPhone
-						key={p.userId}
-						player={p}
-						state={game.state}
-						players={players}
-						dispatch={dispatch}
-					/>
-				))}
-			</section>
+			<PretendPhones pretend={players} players={players} state={game.state} dispatch={dispatch} />
 
 			<RuleButtons state={game.state} dispatch={act} />
 			<ManualPanel state={game.state} dispatch={act} players={players} drafts={new Map()} />
@@ -357,66 +301,5 @@ function Rehearsal({
 			<RulesPanel state={game.state} dispatch={act} />
 			<InspectorPanel state={game.state} dispatch={act} players={players} />
 		</div>
-	);
-}
-
-/** What a pretend player's phone shows, and their taps, sent as if from their phone. */
-function PretendPhone({
-	player,
-	state,
-	players,
-	dispatch,
-}: {
-	player: PanelPlayer;
-	state: GameState;
-	players: readonly PanelPlayer[];
-	dispatch: (action: GameAction) => void;
-}) {
-	const [pages, setPages] = useState<ReadonlyMap<string, number>>(() => new Map());
-	const view = gameViewFor(player.userId, { game: state, players }, pages);
-	const blocks = view.screen === 'layout' ? view.blocks : [];
-	const prompt = blocks.find((b) => b.kind === 'prompt');
-	return (
-		<article className="pretend-phone" aria-label={`${player.name}'s phone`}>
-			<p className="pretend-name">{player.name}</p>
-			<div className="phone-preview">
-				{blocks.length === 0 && <p className="muted">Waiting for the host…</p>}
-				{blocks.map((b) =>
-					b.kind === 'info' ? (
-						<InfoBlockView
-							key={b.id}
-							block={b}
-							compact={prompt !== undefined}
-							onPage={(page) => {
-								setPages((m) => {
-									const next = new Map(m);
-									if (page === null) next.delete(b.id);
-									else next.set(b.id, page);
-									return next;
-								});
-							}}
-						/>
-					) : (
-						<WidgetView
-							key={`prompt-${String(b.promptId)}`}
-							view={b}
-							emit={(input) => {
-								const now = monotonicNow();
-								dispatch({
-									type: 'manual',
-									action: {
-										type: 'input',
-										from: player.userId,
-										promptId: b.promptId,
-										input: input.kind === 'buzz' ? { kind: 'buzz', at: now } : input,
-										receivedAt: now,
-									},
-								});
-							}}
-						/>
-					),
-				)}
-			</div>
-		</article>
 	);
 }

@@ -217,7 +217,7 @@ function HostDashboard({ user }: { user: AuthUser }) {
 					Prepare games in advance (teams, rules, starting data) and rehearse them without players.
 				</p>
 				<p>
-					<Link to="/host/programmes">Your programmes</Link>
+					<Link to="/host/programmes">Create or rehearse a programme</Link>
 				</p>
 			</section>
 			<SignOutButton />
