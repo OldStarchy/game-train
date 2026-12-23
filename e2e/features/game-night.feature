@@ -105,7 +105,8 @@ Feature: Game night
     And the host applies the rules
     And the host shows a buzzer
     And "Bob" buzzes
-    And the host clears the screens
+    Then the host sees that "Bob" buzzed first
+    When the host clears the screens
     Then every player sees that "Bob" has 1 point
 
   Scenario: A rule behind a host button counts down to a buzzer on every phone
