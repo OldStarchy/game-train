@@ -49,6 +49,7 @@ Feature: Ready-made games and shared screens
     And the host taps "Back to the board"
     And the host removes all the "Clues"
     Then the host has no "200" to tap
+    And captured as "live"
     When the host undoes the setup change "delete 16 rows in Clues"
     Then the host has a "200" to tap
     And every player sees that "Bob" has 100 points
