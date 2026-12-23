@@ -13,8 +13,10 @@ Feature: Programmes
     And pretend player "Ben" buzzes
     Then the host sees that "Ben" buzzed first
     And the inspector shows "Ben" with a "score" of "1"
+    And the host page is captured as "rehearsal"
     When the host stops rehearsing
-    And the host starts a game from the programme
+    Then the host page is captured as "setup"
+    When the host starts a game from the programme
     And "Alice" and "Bob" have asked to join
     And the host lets everyone in
     And the host shows a buzzer
