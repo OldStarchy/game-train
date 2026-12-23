@@ -305,7 +305,7 @@ When(
 		const { host } = game;
 		const inspector = host.locator('details.inspector');
 		if (!(await inspector.evaluate((d: HTMLDetailsElement) => d.open))) {
-			await inspector.locator('summary').click();
+			await inspector.locator(':scope > summary').click();
 		}
 		await inspector.getByRole('tab', { name: 'Data' }).click();
 		await inspector.getByLabel('For', { exact: true }).selectOption({ label: subject });
@@ -357,7 +357,7 @@ Then('{string} sees {int} teams on the scoreboard', async ({ game }, name: strin
 async function openRules(page: Page) {
 	const panel = page.locator('details.rules-panel');
 	if (!(await panel.evaluate((d: HTMLDetailsElement) => d.open))) {
-		await panel.locator('summary').click();
+		await panel.locator(':scope > summary').click();
 	}
 	return panel;
 }
