@@ -68,3 +68,11 @@ export {
 	type ValueType,
 } from './catalog';
 export { EXAMPLES, type Example } from './examples';
+export {
+	describeAction,
+	describeEvent,
+	describeExpr,
+	describeRule,
+	NO_NAMES,
+	type Names,
+} from './describe';

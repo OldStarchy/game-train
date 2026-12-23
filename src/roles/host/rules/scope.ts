@@ -5,6 +5,7 @@ import type { Scope } from './ExprEditor';
 /** The names that expressions can refer to in this game, for the editors to suggest. */
 export function scopeFor(state: GameState, rules: readonly Rule[] = state.script.rules): Scope {
 	return {
+		me: 'player',
 		items: [],
 		rules: rules.map((r) => ({ id: r.id, name: r.name })),
 		tables: state.tables.map((t) => ({ id: t.id, name: t.name })),

@@ -22,7 +22,42 @@ const choose = (label: string, value: string) => {
 	fireEvent.change(screen.getByRole('combobox', { name: label }), { target: { value } });
 };
 
+const unfold = (name: string) => {
+	fireEvent.click(screen.getByRole('button', { name, expanded: false }));
+};
+
 describe('the rules editor', () => {
+	it('folds rules to pseudo-code, which stays when they are opened', () => {
+		setup();
+		choose('Add an example', 'Point for the buzz winner');
+		expect(screen.getByText('When a player buzzes in first')).toBeDefined();
+		expect(screen.queryByLabelText('Point for the buzz winner action 1: Key')).toBeNull();
+		unfold('Point for the buzz winner action 1: Add 1 to player.score');
+		// The header follows edits made beneath it.
+		fireEvent.change(screen.getByLabelText('Point for the buzz winner action 1: Key'), {
+			target: { value: 'lives' },
+		});
+		expect(screen.getByText('Add 1 to player.lives')).toBeDefined();
+	});
+
+	it('keeps the same action open when others move around it', () => {
+		setup();
+		fireEvent.click(screen.getByRole('button', { name: 'New rule' }));
+		choose('Add to New rule action', 'log');
+		choose('Add to New rule action', 'publish');
+		const isOpen = (name: string) =>
+			screen.getByRole('button', { name }).getAttribute('aria-expanded');
+		fireEvent.click(
+			screen.getByRole('button', { name: 'New rule action 2: Publish the next scene' }),
+		);
+		expect(isOpen('New rule action 1: Log "Got here"')).toBe('true');
+		fireEvent.click(screen.getByRole('button', { name: 'Move New rule action 1 down' }));
+		expect(isOpen('New rule action 1: Publish the next scene')).toBe('false');
+		expect(isOpen('New rule action 2: Log "Got here"')).toBe('true');
+		fireEvent.click(screen.getByRole('button', { name: 'Remove New rule action 2' }));
+		expect(isOpen('New rule action 1: Publish the next scene')).toBe('false');
+	});
+
 	it('adds an example and applies it', () => {
 		const { applied } = setup();
 		choose('Add an example', 'Point for the buzz winner');
@@ -71,6 +106,8 @@ describe('the rules editor', () => {
 	it('offers each slot only the expressions that fit it', () => {
 		setup();
 		choose('Add an example', 'Point for the buzz winner');
+		unfold('Point for the buzz winner action 1: Add 1 to player.score');
+		unfold('Point for the buzz winner action 1: Of: player');
 		const ofSlot = screen.getByRole('combobox', { name: 'Point for the buzz winner action 1: Of' });
 		const options = within(ofSlot)
 			.getAllByRole('option')

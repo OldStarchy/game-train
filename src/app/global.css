@@ -1195,25 +1195,10 @@ ol.info-list li[data-gap]::before {
 	width: 14rem;
 }
 
-.expr,
 .field,
 .widget-fields {
 	min-width: 0;
 	max-width: 100%;
-}
-
-.expr {
-	display: inline-flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 0.3rem;
-}
-
-.expr.nested {
-	padding: 0.15rem 0.35rem;
-	border-left: 2px solid var(--border);
-	border-radius: 0.3rem;
-	background: color-mix(in srgb, var(--surface-2) 50%, transparent);
 }
 
 .field {
@@ -1253,24 +1238,6 @@ ol.actions {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	gap: 0.4rem;
-}
-
-.action {
-	display: flex;
-	align-items: flex-start;
-	gap: 0.4rem;
-	padding: 0.4rem 0.5rem;
-	border-radius: var(--radius);
-	background: var(--surface-2);
-}
-
-.action-body {
-	min-width: 0;
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 0.4rem;
-	flex: 1;
 }
 
 .action-kind {
@@ -1734,13 +1701,13 @@ textarea.json {
 
 /* Editing content and widgets */
 
-.element :is(input, select, textarea),
+.node-body :is(input, select, textarea),
 .table-cells textarea {
 	min-width: 0;
 	max-width: 100%;
 }
 
-.element label,
+.node-body label,
 .panel .row > label {
 	min-width: 0;
 }
@@ -1804,25 +1771,120 @@ textarea.json {
 	overflow: hidden;
 }
 
-.element {
-	border-left: 2px solid var(--border);
-	padding-left: 0.6rem;
+/* A block of a rule or widget: an icon and pseudo-code that always show in
+   full, with its fields underneath when it's open. */
+
+.node {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	flex: 1 1 9rem;
 	min-width: 0;
+	max-width: 100%;
+	border: 1px solid var(--border);
+	border-radius: 0.5rem;
+	background: var(--surface);
 }
 
-.element > summary {
-	padding: 0.4rem 0;
-	cursor: pointer;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
+.node.statement {
+	background: var(--surface-2);
 }
 
-.element-kind {
+.node-head {
+	display: flex;
+	align-items: baseline;
+	gap: 0.5rem;
+	width: 100%;
+	min-height: 2.5rem;
+	padding: 0.5rem 0.6rem;
+	background: none;
+	color: var(--fg);
+	font-size: var(--text-sm);
+	font-weight: 400;
+	line-height: 1.35;
+	text-align: left;
+}
+
+.statement > .node-head {
 	font-weight: 600;
 }
 
-/* Deep nesting scrolls inside the editor rather than widening the page. */
-.panel .block:not(.block .block) {
-	overflow-x: auto;
+.node-icon {
+	flex: none;
+	color: var(--accent);
+}
+
+.node-summary {
+	flex: 1;
+	min-width: 0;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.node-chevron {
+	flex: none;
+	color: var(--muted);
+	font-size: 0.75rem;
+	transition: transform 120ms;
+}
+
+.node-head[aria-expanded='true'] > .node-chevron {
+	transform: rotate(180deg);
+}
+
+/* Little indent, so deep nesting still fits a phone. */
+.node-body {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	justify-items: start;
+	gap: 0.5rem;
+	padding: 0.1rem 0.4rem 0.5rem;
+}
+
+.node-body > * {
+	max-width: 100%;
+}
+
+.node-body > :is(.field, .node, .branch, .block, .widget-fields, label) {
+	width: 100%;
+}
+
+.node-body > .action-tools {
+	justify-self: end;
+}
+
+.expr-item {
+	display: flex;
+	align-items: flex-start;
+	width: 100%;
+	min-width: 0;
+	gap: 0.2rem;
+}
+
+.widget-fields > .field {
+	width: 100%;
+}
+
+.condition {
+	align-items: flex-start;
+}
+
+.rule-when {
+	display: flex;
+	align-items: baseline;
+	gap: 0.4rem;
+	color: var(--muted);
+	font-size: var(--text-sm);
+	overflow-wrap: anywhere;
+}
+
+/* A field holding a block: the label goes above, so the block gets the width. */
+.field:has(> .node, > .expr-item) {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	justify-items: start;
+	gap: 0.15rem;
+}
+
+.rule-editor > .action-tools {
+	justify-self: end;
 }

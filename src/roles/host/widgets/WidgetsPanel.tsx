@@ -40,7 +40,7 @@ export function WidgetsPanel({
 				Build a screen from text, buttons and lists that follow the game's data. Show one on the
 				shared screen, use one as your own controls, or have a rule show it on phones.
 			</p>
-			<ScopeContext.Provider value={scopeFor(state)}>
+			<ScopeContext.Provider value={{ ...scopeFor(state), me: 'viewer' }}>
 				{widgets.map((w) => (
 					<section key={w.id} className="card stack" aria-label={w.name}>
 						<button

@@ -8,3 +8,4 @@ export {
 	type WidgetDef,
 } from './schema';
 export { ELEMENTS, type ElementInfo } from './catalog';
+export { describeElement } from './describe';

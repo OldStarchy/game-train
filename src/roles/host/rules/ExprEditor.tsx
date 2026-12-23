@@ -1,13 +1,18 @@
-import { createContext, useContext, useId } from 'react';
+import { createContext, useContext, useId, useState } from 'react';
 import {
 	EXPRS,
 	defaultFor,
+	describeExpr,
 	fits,
+	NO_NAMES,
 	type Expr,
 	type Field,
+	type Names,
 	type SlotType,
 	type StringRole,
 } from '../../../engine/script';
+import { Collapsible, NewItem, useListKeys } from './Collapsible';
+import { EXPR_ICONS } from './icons';
 
 /**
  * Editors for rule parts, driven by the catalog (`engine/script/catalog.ts`).
@@ -17,21 +22,16 @@ import {
  */
 
 /** What's in scope where a field is edited, for suggestions. */
-export interface Scope {
+export interface Scope extends Names {
 	/** Names of the `for each` items around this point. */
 	items: readonly string[];
-	rules: readonly { id: string; name: string }[];
-	tables: readonly { id: string; name: string }[];
-	widgets: readonly { id: string; name: string }[];
 	keys: readonly string[];
 	tags: readonly string[];
 }
 
 export const ScopeContext = createContext<Scope>({
+	...NO_NAMES,
 	items: [],
-	rules: [],
-	tables: [],
-	widgets: [],
 	keys: [],
 	tags: [],
 });
@@ -82,43 +82,48 @@ export function ExprEditor({
 	const scope = useContext(ScopeContext);
 	// What a filter calls each item is only in scope in its condition.
 	const inner = value.op === 'filter' ? { ...scope, items: [...scope.items, value.as] } : undefined;
-	const nested = info.fields.some((f) => f.kind === 'expr' || f.kind === 'exprs');
 	return (
-		<span className={nested ? 'expr nested' : 'expr'}>
-			<select
-				aria-label={label}
-				value={value.op}
-				onChange={(e) => {
-					const op = e.target.value;
-					if (isKeyOf(EXPRS, op)) onChange(EXPRS[op].make());
-				}}
-			>
-				{choicesFor(slot).map(([group, ops]) => (
-					<optgroup key={group} label={group}>
-						{ops.map(([op, text]) => (
-							<option key={op} value={op}>
-								{text}
-							</option>
-						))}
-					</optgroup>
-				))}
-			</select>
-			{info.fields.map((field) => (
-				<ScopeContext.Provider
-					key={field.name}
-					value={inner && field.name === 'where' ? inner : scope}
-				>
-					<FieldEditor
-						field={field}
-						owner={label}
-						value={asObj(value)[field.name]}
-						onChange={(v) => {
-							onChange(setField(value, field.name, v));
+		<Collapsible icon={EXPR_ICONS[value.op]} summary={describeExpr(value, scope)} label={label}>
+			{(replaced) => (
+				<>
+					<select
+						aria-label={label}
+						value={value.op}
+						onChange={(e) => {
+							const op = e.target.value;
+							if (!isKeyOf(EXPRS, op)) return;
+							replaced();
+							onChange(EXPRS[op].make());
 						}}
-					/>
-				</ScopeContext.Provider>
-			))}
-		</span>
+					>
+						{choicesFor(slot).map(([group, ops]) => (
+							<optgroup key={group} label={group}>
+								{ops.map(([op, text]) => (
+									<option key={op} value={op}>
+										{text}
+									</option>
+								))}
+							</optgroup>
+						))}
+					</select>
+					{info.fields.map((field) => (
+						<ScopeContext.Provider
+							key={field.name}
+							value={inner && field.name === 'where' ? inner : scope}
+						>
+							<FieldEditor
+								field={field}
+								owner={label}
+								value={asObj(value)[field.name]}
+								onChange={(v) => {
+									onChange(setField(value, field.name, v));
+								}}
+							/>
+						</ScopeContext.Provider>
+					))}
+				</>
+			)}
+		</Collapsible>
 	);
 }
 
@@ -149,81 +154,10 @@ export function FieldEditor({
 					/>
 				</span>
 			);
-		case 'optional-expr': {
-			const expr = (value as Expr | null | undefined) ?? null;
-			return (
-				<span className="field">
-					<span className="field-label">{field.label}</span>
-					{expr === null ? (
-						<button
-							type="button"
-							className="link small"
-							onClick={() => {
-								onChange(defaultFor(field.slot));
-							}}
-						>
-							Add
-						</button>
-					) : (
-						<>
-							<ExprEditor value={expr} slot={field.slot} label={name} onChange={onChange} />
-							<button
-								type="button"
-								className="link small"
-								aria-label={`Remove ${name}`}
-								onClick={() => {
-									onChange(null);
-								}}
-							>
-								✕
-							</button>
-						</>
-					)}
-				</span>
-			);
-		}
-		case 'exprs': {
-			const list = Array.isArray(value) ? (value as Expr[]) : [];
-			return (
-				<span className="field exprs">
-					<span className="field-label">{field.label}</span>
-					{list.map((item, i) => (
-						// Positional: the list has no other identity.
-						<span key={i} className="expr-item">
-							<ExprEditor
-								value={item}
-								slot={field.slot}
-								label={`${name} ${String(i + 1)}`}
-								onChange={(next) => {
-									onChange(list.map((x, j) => (j === i ? next : x)));
-								}}
-							/>
-							{list.length > field.min && (
-								<button
-									type="button"
-									className="link small"
-									aria-label={`Remove ${name} ${String(i + 1)}`}
-									onClick={() => {
-										onChange(list.filter((_, j) => j !== i));
-									}}
-								>
-									✕
-								</button>
-							)}
-						</span>
-					))}
-					<button
-						type="button"
-						className="link small"
-						onClick={() => {
-							onChange([...list, defaultFor(field.slot)]);
-						}}
-					>
-						+ {field.label.toLowerCase().replace(/s$/, '')}
-					</button>
-				</span>
-			);
-		}
+		case 'optional-expr':
+			return <OptionalExpr field={field} name={name} value={value} onChange={onChange} />;
+		case 'exprs':
+			return <ExprList field={field} name={name} value={value} onChange={onChange} />;
 		case 'string':
 			return (
 				<span className="field">
@@ -291,6 +225,111 @@ export function FieldEditor({
 			// Rendered by ActionEditor, which knows about blocks, widgets and targets.
 			return null;
 	}
+}
+
+function OptionalExpr({
+	field,
+	name,
+	value,
+	onChange,
+}: {
+	field: Extract<Field, { kind: 'optional-expr' }>;
+	name: string;
+	value: unknown;
+	onChange: (value: unknown) => void;
+}) {
+	const [added, setAdded] = useState(false);
+	const expr = (value as Expr | null | undefined) ?? null;
+	return (
+		<span className="field">
+			<span className="field-label">{field.label}</span>
+			{expr === null ? (
+				<button
+					type="button"
+					className="link small"
+					onClick={() => {
+						setAdded(true);
+						onChange(defaultFor(field.slot));
+					}}
+				>
+					Add
+				</button>
+			) : (
+				<span className="expr-item">
+					<NewItem added={added}>
+						<ExprEditor value={expr} slot={field.slot} label={name} onChange={onChange} />
+					</NewItem>
+					<button
+						type="button"
+						className="link small"
+						aria-label={`Remove ${name}`}
+						onClick={() => {
+							onChange(null);
+						}}
+					>
+						✕
+					</button>
+				</span>
+			)}
+		</span>
+	);
+}
+
+function ExprList({
+	field,
+	name,
+	value,
+	onChange,
+}: {
+	field: Extract<Field, { kind: 'exprs' }>;
+	name: string;
+	value: unknown;
+	onChange: (value: unknown) => void;
+}) {
+	const list = Array.isArray(value) ? (value as Expr[]) : [];
+	const keys = useListKeys(list.length);
+	return (
+		<span className="field exprs">
+			<span className="field-label">{field.label}</span>
+			{list.map((item, i) => (
+				<span key={keys.keyOf(i)} className="expr-item">
+					<NewItem added={keys.isAdded(i)}>
+						<ExprEditor
+							value={item}
+							slot={field.slot}
+							label={`${name} ${String(i + 1)}`}
+							onChange={(next) => {
+								onChange(list.map((x, j) => (j === i ? next : x)));
+							}}
+						/>
+					</NewItem>
+					{list.length > field.min && (
+						<button
+							type="button"
+							className="link small"
+							aria-label={`Remove ${name} ${String(i + 1)}`}
+							onClick={() => {
+								keys.remove(i);
+								onChange(list.filter((_, j) => j !== i));
+							}}
+						>
+							✕
+						</button>
+					)}
+				</span>
+			))}
+			<button
+				type="button"
+				className="link small"
+				onClick={() => {
+					keys.append();
+					onChange([...list, defaultFor(field.slot)]);
+				}}
+			>
+				+ {field.label.toLowerCase().replace(/s$/, '')}
+			</button>
+		</span>
+	);
 }
 
 function StringInput({

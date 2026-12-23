@@ -1,7 +1,8 @@
-import { useContext } from 'react';
+import { useContext, type ReactNode } from 'react';
 import {
 	ACTIONS,
 	COLOR_OPTIONS,
+	describeAction,
 	TARGETS,
 	WIDGETS,
 	type Action,
@@ -10,6 +11,8 @@ import {
 	type ScriptWidget,
 } from '../../../engine/script';
 import { assertNever } from '../../../lib/assertNever';
+import { Collapsible, NewItem, useListKeys } from './Collapsible';
+import { ACTION_ICONS } from './icons';
 import { ExprEditor, FieldEditor, isKeyOf, ScopeContext, setField } from './ExprEditor';
 
 const GROUP_ORDER = ['Data and tags', 'Screens', 'Flow'];
@@ -51,7 +54,9 @@ export function BlockEditor({
 	label: string;
 	onChange: (actions: Action[]) => void;
 }) {
+	const keys = useListKeys(actions.length);
 	const move = (i: number, by: number) => {
+		keys.move(i, i + by);
 		const next = [...actions];
 		const [a] = next.splice(i, 1);
 		if (a) next.splice(i + by, 0, a);
@@ -62,49 +67,53 @@ export function BlockEditor({
 			{actions.length > 0 && (
 				<ol className="actions">
 					{actions.map((action, i) => (
-						// Positional: actions have no identity beyond their place.
-						<li key={i} className="action">
-							<ActionEditor
-								action={action}
-								label={`${label} ${String(i + 1)}`}
-								onChange={(next) => {
-									onChange(actions.map((a, j) => (j === i ? next : a)));
-								}}
-							/>
-							<span className="action-tools">
-								<button
-									type="button"
-									className="link small"
-									aria-label={`Move ${label} ${String(i + 1)} up`}
-									disabled={i === 0}
-									onClick={() => {
-										move(i, -1);
+						<li key={keys.keyOf(i)}>
+							<NewItem added={keys.isAdded(i)}>
+								<ActionEditor
+									action={action}
+									label={`${label} ${String(i + 1)}`}
+									tools={
+										<span className="action-tools">
+											<button
+												type="button"
+												className="link small"
+												aria-label={`Move ${label} ${String(i + 1)} up`}
+												disabled={i === 0}
+												onClick={() => {
+													move(i, -1);
+												}}
+											>
+												↑
+											</button>
+											<button
+												type="button"
+												className="link small"
+												aria-label={`Move ${label} ${String(i + 1)} down`}
+												disabled={i === actions.length - 1}
+												onClick={() => {
+													move(i, 1);
+												}}
+											>
+												↓
+											</button>
+											<button
+												type="button"
+												className="link small"
+												aria-label={`Remove ${label} ${String(i + 1)}`}
+												onClick={() => {
+													keys.remove(i);
+													onChange(actions.filter((_, j) => j !== i));
+												}}
+											>
+												✕
+											</button>
+										</span>
+									}
+									onChange={(next) => {
+										onChange(actions.map((a, j) => (j === i ? next : a)));
 									}}
-								>
-									↑
-								</button>
-								<button
-									type="button"
-									className="link small"
-									aria-label={`Move ${label} ${String(i + 1)} down`}
-									disabled={i === actions.length - 1}
-									onClick={() => {
-										move(i, 1);
-									}}
-								>
-									↓
-								</button>
-								<button
-									type="button"
-									className="link small"
-									aria-label={`Remove ${label} ${String(i + 1)}`}
-									onClick={() => {
-										onChange(actions.filter((_, j) => j !== i));
-									}}
-								>
-									✕
-								</button>
-							</span>
+								/>
+							</NewItem>
 						</li>
 					))}
 				</ol>
@@ -115,7 +124,9 @@ export function BlockEditor({
 				value=""
 				onChange={(e) => {
 					const kind = e.target.value;
-					if (isKeyOf(ACTIONS, kind)) onChange([...actions, ACTIONS[kind].make()]);
+					if (!isKeyOf(ACTIONS, kind)) return;
+					keys.append();
+					onChange([...actions, ACTIONS[kind].make()]);
 				}}
 			>
 				<option value="">+ Add action…</option>
@@ -128,10 +139,13 @@ export function BlockEditor({
 function ActionEditor({
 	action,
 	label,
+	tools,
 	onChange,
 }: {
 	action: Action;
 	label: string;
+	/** Buttons to move or remove it. */
+	tools: ReactNode;
 	onChange: (action: Action) => void;
 }) {
 	const scope = useContext(ScopeContext);
@@ -140,76 +154,88 @@ function ActionEditor({
 	// A `for each` puts its item in scope for the actions inside it.
 	const inner = action.do === 'for-each' ? { ...scope, items: [...scope.items, action.as] } : scope;
 	return (
-		<div className="action-body">
-			<select
-				aria-label={label}
-				className="action-kind"
-				value={action.do}
-				onChange={(e) => {
-					const kind = e.target.value;
-					if (isKeyOf(ACTIONS, kind)) onChange(ACTIONS[kind].make());
-				}}
-			>
-				<ActionOptions />
-			</select>
-			{info.fields.map((field) => {
-				const value = fields[field.name];
-				const set = (v: unknown) => {
-					onChange(setField(action, field.name, v));
-				};
-				switch (field.kind) {
-					case 'actions':
-						return (
-							<div key={field.name} className="branch">
-								<span className="field-label">{field.label}</span>
-								<ScopeContext.Provider value={inner}>
-									<BlockEditor
-										actions={(value as Action[] | undefined) ?? []}
-										label={`${label} ${field.label}`}
+		<Collapsible
+			icon={ACTION_ICONS[action.do]}
+			summary={describeAction(action, scope)}
+			label={label}
+			className="statement"
+		>
+			{(replaced) => (
+				<>
+					<select
+						aria-label={label}
+						className="action-kind"
+						value={action.do}
+						onChange={(e) => {
+							const kind = e.target.value;
+							if (!isKeyOf(ACTIONS, kind)) return;
+							replaced();
+							onChange(ACTIONS[kind].make());
+						}}
+					>
+						<ActionOptions />
+					</select>
+					{info.fields.map((field) => {
+						const value = fields[field.name];
+						const set = (v: unknown) => {
+							onChange(setField(action, field.name, v));
+						};
+						switch (field.kind) {
+							case 'actions':
+								return (
+									<div key={field.name} className="branch">
+										<span className="field-label">{field.label}</span>
+										<ScopeContext.Provider value={inner}>
+											<BlockEditor
+												actions={(value as Action[] | undefined) ?? []}
+												label={`${label} ${field.label}`}
+												onChange={set}
+											/>
+										</ScopeContext.Provider>
+									</div>
+								);
+							case 'widget':
+								return (
+									<WidgetEditor
+										key={field.name}
+										widget={value as ScriptWidget}
+										label={label}
 										onChange={set}
 									/>
-								</ScopeContext.Provider>
-							</div>
-						);
-					case 'widget':
-						return (
-							<WidgetEditor
-								key={field.name}
-								widget={value as ScriptWidget}
-								label={label}
-								onChange={set}
-							/>
-						);
-					case 'targets':
-						return (
-							<TargetsEditor
-								key={field.name}
-								targets={value as ScriptTargets}
-								label={label}
-								onChange={set}
-							/>
-						);
-					case 'expr':
-					case 'exprs':
-					case 'optional-expr':
-					case 'string':
-					case 'number':
-					case 'bool':
-					case 'enum':
-						return (
-							<FieldEditor
-								key={field.name}
-								field={field}
-								owner={label}
-								value={value}
-								onChange={set}
-							/>
-						);
-					default:
-						return assertNever(field);
-				}
-			})}
-		</div>
+								);
+							case 'targets':
+								return (
+									<TargetsEditor
+										key={field.name}
+										targets={value as ScriptTargets}
+										label={label}
+										onChange={set}
+									/>
+								);
+							case 'expr':
+							case 'exprs':
+							case 'optional-expr':
+							case 'string':
+							case 'number':
+							case 'bool':
+							case 'enum':
+								return (
+									<FieldEditor
+										key={field.name}
+										field={field}
+										owner={label}
+										value={value}
+										onChange={set}
+									/>
+								);
+							default:
+								return assertNever(field);
+						}
+					})}
+					{tools}
+				</>
+			)}
+		</Collapsible>
 	);
 }
 

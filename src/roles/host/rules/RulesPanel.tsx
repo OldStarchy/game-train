@@ -1,25 +1,22 @@
-import { useState } from 'react';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { useState, type ReactNode } from 'react';
 import type { GameAction, GameState } from '../../../engine/game';
 import {
+	describeRule,
 	EVENTS,
 	EXAMPLES,
 	RulesSchema,
 	type Expr,
 	type Rule,
-	type RuleEvent,
 } from '../../../engine/script';
 import { ShowMore } from '../../../widgets/ShowMore';
+import { NewItem, useListKeys } from './Collapsible';
+import { EVENT_ICONS } from './icons';
 import { BlockEditor } from './ActionsEditor';
 import { ExprEditor, isKeyOf, ScopeContext } from './ExprEditor';
 import { scopeFor } from './scope';
 import { idFor } from '../ids';
 import { Disclosure, Panel } from '../../shared/Panel';
-
-function describeEvent(event: RuleEvent): string {
-	if (event.on === 'button') return `Button “${event.label}”`;
-	if (event.on === 'control') return `Custom button or input “${event.name}”`;
-	return EVENTS[event.on].label;
-}
 
 /**
  * The rules editor. Edits are made to a draft and applied together, so a
@@ -64,6 +61,7 @@ export function RulesPanel({
 		setOpen(id);
 	};
 
+	const scope = scopeFor(state, rules);
 	return (
 		<Panel
 			title="Rules"
@@ -75,7 +73,7 @@ export function RulesPanel({
 			collapsible
 			className="rules-panel"
 		>
-			<ScopeContext.Provider value={scopeFor(state, rules)}>
+			<ScopeContext.Provider value={scope}>
 				<div className="stack">
 					{dirty && (
 						<div className="card stack rules-apply" role="status">
@@ -145,37 +143,42 @@ export function RulesPanel({
 														>
 															{rule.name}
 														</button>
-														<span className="muted small">{describeEvent(rule.event)}</span>
+														<span className="rule-when">
+															<FontAwesomeIcon icon={EVENT_ICONS[rule.event.on]} />
+															<span>{describeRule(rule, scope)}</span>
+														</span>
 													</div>
-													<span className="action-tools">
-														<button
-															type="button"
-															className="link small"
-															aria-label={`Move ${rule.name} up`}
-															disabled={index === 0}
-															onClick={() => {
-																const next = [...rules];
-																next.splice(index - 1, 0, ...next.splice(index, 1));
-																edit(next);
-															}}
-														>
-															↑
-														</button>
-														<button
-															type="button"
-															className="link small"
-															aria-label={`Delete ${rule.name}`}
-															onClick={() => {
-																edit(rules.filter((r) => r.id !== rule.id));
-															}}
-														>
-															Delete
-														</button>
-													</span>
 												</div>
 												{open === rule.id && (
 													<RuleEditor
 														rule={rule}
+														tools={
+															<span className="action-tools">
+																<button
+																	type="button"
+																	className="link small"
+																	aria-label={`Move ${rule.name} up`}
+																	disabled={index === 0}
+																	onClick={() => {
+																		const next = [...rules];
+																		next.splice(index - 1, 0, ...next.splice(index, 1));
+																		edit(next);
+																	}}
+																>
+																	↑
+																</button>
+																<button
+																	type="button"
+																	className="link small"
+																	aria-label={`Delete ${rule.name}`}
+																	onClick={() => {
+																		edit(rules.filter((r) => r.id !== rule.id));
+																	}}
+																>
+																	Delete
+																</button>
+															</span>
+														}
 														onChange={(next) => {
 															update(rule.id, () => next);
 														}}
@@ -234,8 +237,18 @@ export function RulesPanel({
 	);
 }
 
-function RuleEditor({ rule, onChange }: { rule: Rule; onChange: (rule: Rule) => void }) {
+function RuleEditor({
+	rule,
+	tools,
+	onChange,
+}: {
+	rule: Rule;
+	/** Buttons to move or delete it. */
+	tools: ReactNode;
+	onChange: (rule: Rule) => void;
+}) {
 	const label = rule.name;
+	const keys = useListKeys(rule.conditions.length);
 	const conditionLabel = (i: number) => `${label} condition ${String(i + 1)}`;
 	return (
 		<div className="rule-editor stack">
@@ -298,24 +311,26 @@ function RuleEditor({ rule, onChange }: { rule: Rule; onChange: (rule: Rule) => 
 					{rule.conditions.length === 0 && <span className="muted small">(none: always)</span>}
 				</h4>
 				{rule.conditions.map((c, i) => (
-					// Positional: conditions have no identity beyond their place.
-					<div key={i} className="condition">
-						<ExprEditor
-							value={c}
-							slot="bool"
-							label={conditionLabel(i)}
-							onChange={(next: Expr) => {
-								onChange({
-									...rule,
-									conditions: rule.conditions.map((x, j) => (j === i ? next : x)),
-								});
-							}}
-						/>
+					<div key={keys.keyOf(i)} className="condition">
+						<NewItem added={keys.isAdded(i)}>
+							<ExprEditor
+								value={c}
+								slot="bool"
+								label={conditionLabel(i)}
+								onChange={(next: Expr) => {
+									onChange({
+										...rule,
+										conditions: rule.conditions.map((x, j) => (j === i ? next : x)),
+									});
+								}}
+							/>
+						</NewItem>
 						<button
 							type="button"
 							className="link small"
 							aria-label={`Remove ${conditionLabel(i)}`}
 							onClick={() => {
+								keys.remove(i);
 								onChange({ ...rule, conditions: rule.conditions.filter((_, j) => j !== i) });
 							}}
 						>
@@ -327,6 +342,7 @@ function RuleEditor({ rule, onChange }: { rule: Rule; onChange: (rule: Rule) => 
 					type="button"
 					className="link small add-condition"
 					onClick={() => {
+						keys.append();
 						onChange({
 							...rule,
 							conditions: [
@@ -356,6 +372,7 @@ function RuleEditor({ rule, onChange }: { rule: Rule; onChange: (rule: Rule) => 
 				/>
 			</section>
 
+			{tools}
 			<p className="muted small">
 				Id <code>{rule.id}</code> (used by “Run rule”)
 			</p>

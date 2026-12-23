@@ -1,9 +1,11 @@
 import { useContext } from 'react';
-import { ELEMENTS, type Element } from '../../../engine/widget';
-import { EXPRS, type Expr, type SlotType } from '../../../engine/script';
+import { describeElement, ELEMENTS, type Element } from '../../../engine/widget';
+import type { Expr, SlotType } from '../../../engine/script';
 import { COLORS, type Color } from '../../../protocol/colors';
 import { TEXT_SIZES } from '../../../protocol/customWidget';
 import { assertNever } from '../../../lib/assertNever';
+import { Collapsible, NewItem, useListKeys } from '../rules/Collapsible';
+import { ELEMENT_ICONS } from '../rules/icons';
 import { FieldEditor, isKeyOf, ScopeContext } from '../rules/ExprEditor';
 
 /** A list of elements: each editable, movable and removable, plus "add". */
@@ -16,66 +18,74 @@ export function ElementsEditor({
 	label: string;
 	onChange: (elements: Element[]) => void;
 }) {
+	const scope = useContext(ScopeContext);
+	const keys = useListKeys(elements.length);
 	return (
 		<div className="block" role="group" aria-label={label}>
 			{elements.map((element, i) => {
 				const name = `${label} ${String(i + 1)}`;
 				const swap = (j: number) => {
+					keys.move(i, j);
 					const next = [...elements];
 					next.splice(j, 0, ...next.splice(i, 1));
 					onChange(next);
 				};
 				return (
-					// Positional: elements have no identity beyond their place.
-					<details key={i} className="element">
-						<summary>
-							<span className="element-kind">{ELEMENTS[element.el].label}</span>{' '}
-							<span className="muted small">{summarise(element)}</span>
-						</summary>
-						<div className="stack">
-							<ElementFields
-								element={element}
-								label={name}
-								onChange={(next) => {
-									onChange(elements.map((x, j) => (j === i ? next : x)));
-								}}
-							/>
-							<span className="action-tools">
-								<button
-									type="button"
-									className="link small"
-									aria-label={`Move ${name} up`}
-									disabled={i === 0}
-									onClick={() => {
-										swap(i - 1);
-									}}
-								>
-									↑
-								</button>
-								<button
-									type="button"
-									className="link small"
-									aria-label={`Move ${name} down`}
-									disabled={i === elements.length - 1}
-									onClick={() => {
-										swap(i + 1);
-									}}
-								>
-									↓
-								</button>
-								<button
-									type="button"
-									className="link small"
-									aria-label={`Remove ${name}`}
-									onClick={() => {
-										onChange(elements.filter((_, j) => j !== i));
-									}}
-								>
-									Remove
-								</button>
-							</span>
-						</div>
-					</details>
+					<NewItem key={keys.keyOf(i)} added={keys.isAdded(i)}>
+						<Collapsible
+							icon={ELEMENT_ICONS[element.el]}
+							summary={describeElement(element, scope)}
+							label={name}
+							className="statement"
+						>
+							{() => (
+								<>
+									<ElementFields
+										element={element}
+										label={name}
+										onChange={(next) => {
+											onChange(elements.map((x, j) => (j === i ? next : x)));
+										}}
+									/>
+									<span className="action-tools">
+										<button
+											type="button"
+											className="link small"
+											aria-label={`Move ${name} up`}
+											disabled={i === 0}
+											onClick={() => {
+												swap(i - 1);
+											}}
+										>
+											↑
+										</button>
+										<button
+											type="button"
+											className="link small"
+											aria-label={`Move ${name} down`}
+											disabled={i === elements.length - 1}
+											onClick={() => {
+												swap(i + 1);
+											}}
+										>
+											↓
+										</button>
+										<button
+											type="button"
+											className="link small"
+											aria-label={`Remove ${name}`}
+											onClick={() => {
+												keys.remove(i);
+												onChange(elements.filter((_, j) => j !== i));
+											}}
+										>
+											Remove
+										</button>
+									</span>
+								</>
+							)}
+						</Collapsible>
+					</NewItem>
 				);
 			})}
 			<select
@@ -84,7 +94,9 @@ export function ElementsEditor({
 				value=""
 				onChange={(e) => {
 					const kind = e.target.value;
-					if (isKeyOf(ELEMENTS, kind)) onChange([...elements, ELEMENTS[kind].make()]);
+					if (!isKeyOf(ELEMENTS, kind)) return;
+					keys.append();
+					onChange([...elements, ELEMENTS[kind].make()]);
 				}}
 			>
 				<option value="">+ Add element…</option>
@@ -96,80 +108,6 @@ export function ElementsEditor({
 			</select>
 		</div>
 	);
-}
-
-/** An expression in a few words, for a folded element. */
-function brief(expr: Expr): string {
-	switch (expr.op) {
-		case 'text':
-			return `“${expr.value}”`;
-		case 'number':
-		case 'bool':
-			return String(expr.value);
-		case 'get':
-			return `${brief(expr.of)} ${expr.key}`;
-		case 'item':
-			return expr.name;
-		case 'game':
-			return 'game';
-		case 'event-player':
-			return 'viewer';
-		case 'name':
-			return `name of ${brief(expr.of)}`;
-		case 'join':
-			return expr.of.map(brief).join(' + ');
-		case 'compare':
-			return `${brief(expr.a)} ${expr.fn} ${brief(expr.b)}`;
-		case 'nothing':
-			return 'nothing';
-		case 'rows':
-			return `rows of ${expr.table}`;
-		case 'and':
-		case 'count':
-		case 'distinct':
-		case 'either':
-		case 'event-value':
-		case 'filter':
-		case 'has-tag':
-		case 'is-answer':
-		case 'item-at':
-		case 'matches':
-		case 'math':
-		case 'members':
-		case 'not':
-		case 'or':
-		case 'players':
-		case 'random-item':
-		case 'random-number':
-		case 'sort':
-		case 'sum':
-		case 'tag-in':
-		case 'tag':
-		case 'tags':
-		case 'top':
-			return EXPRS[expr.op].label.toLowerCase();
-	}
-}
-
-function summarise(element: Element): string {
-	switch (element.el) {
-		case 'text':
-			return brief(element.text);
-		case 'button':
-		case 'field':
-			return `${brief(element.label)} (${element.name})`;
-		case 'bar':
-			return `${brief(element.value)} of ${brief(element.max)}`;
-		case 'grid':
-		case 'stack':
-			return `${String(element.children.length)} inside`;
-		case 'each':
-			return `${element.as} in ${brief(element.in)}`;
-		case 'when':
-			return brief(element.cond);
-		default:
-			return assertNever(element);
-	}
 }
 
 function ElementFields({

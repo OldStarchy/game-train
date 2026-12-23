@@ -698,6 +698,18 @@ room page, and one for players, shown on their phones while they wait. Its
 **settings** describe game data keys a host may adjust (label, hint, type) and
 are shown as a form; rules and widgets read the values as ordinary game data.
 
+### Reading rules and widgets
+
+In the editors every block (rule, action, expression, element) has a header
+that never goes away: an icon for its kind and the block as pseudo-code, such
+as `If count(team::*) > 0`. Blocks start folded, so a rule reads as a short
+list of statements; opening one shows its fields under the same header. New
+blocks start open. The text is never cut short: it wraps. To keep it readable
+instead, a statement doesn't describe the statements inside it, and an "if …
+then … else" inside another expression is given as its outcomes
+(`team::* or players`). The writer is `engine/script/describe.ts`, pure and
+with a case for every kind, so the assistant and the log can use it too.
+
 ## AI-assisted authoring
 
 An in-app assistant (Claude) helps hosts build programmes and custom screens.
@@ -800,6 +812,7 @@ The authoritative list is `layers` in `eslint.config.js`.
 - TanStack Router (hash history, for GitHub Pages; route params parsed with
   protocol schemas, so URLs are validated like any other untrusted input)
 - Zod for schemas
+- Font Awesome Free (solid) for icons, imported one by one
 - Supabase JS client
 - Vitest for unit tests
 - Gherkin end-to-end scenarios (`e2e/features`), run by Playwright via
@@ -906,3 +919,4 @@ The authoritative list is `layers` in `eslint.config.js`.
 | 2026-12-24 | Custom widgets are element trees using the rules' expressions, evaluated on the host per viewer; controls fire a rule event. One mechanism for phones, shared screens and host controls. Protocol v6.                                             |
 | 2026-12-24 | Built-in games are programmes (data) made only with what the editor offers, not round types in code. This replaces the planned round templates.                                                                                                   |
 | 2026-12-24 | Shared screens join like players but have the `screen` role rather than a tag, so they're never counted, scored or put in teams. They sign in separately so the host's browser can run one.                                                       |
+| 2026-12-24 | Editor blocks fold to an icon and pseudo-code, folded by default and never truncated, with Font Awesome Free for the icons.                                                                                                                       |
