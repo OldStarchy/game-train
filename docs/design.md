@@ -290,6 +290,24 @@ internet is skewed by each player's latency. So:
 - Programmes can be exported as a file and shared via link (stored in
   Supabase).
 
+**Built so far.** A programme (schema version 1) holds what doesn't depend
+on who turns up: tags and their definitions, tags on tags, starting data
+for the game and for tags, private keys, the players' layout, the host's
+admin widgets, and the rules. Hosts keep them in a `programmes` table that
+only their owner can read or change (allow-listed hosts only, at most 100
+each, body at most 256 KB), and can download them as a file or import one.
+The app validates a programme with its schema every time it reads one.
+
+Programmes are prepared without players: the programme editor uses the same
+panels as a live game, and **rehearsing** runs the game on the host's device
+with pretend players whose phones are shown and can be tapped, so rules,
+buzzers and prompts can be tried alone. Changes to rules and tags made while
+rehearsing go into the programme; everything else in a rehearsal is thrown
+away. A game can be started from a programme, a live game's setup can be
+saved as one, and a programme can be loaded into a live game (keeping its
+players, their tags and scores; not undoable). Round templates and the
+schedule will be added to the programme as they're built.
+
 ### Tags, game data and the schedule
 
 Most game-show formats are a few round formats with different settings, run
@@ -669,6 +687,8 @@ src/
                 and the game reducer (rules run around host and player actions)
     script/     rules: schemas, the editor's catalog, the evaluator and the
                 thread interpreter
+    programme/  the programme schema, its versions, and converting to and
+                from game state
     segments/   one folder per segment type
   protocol/     message and view types + Zod schemas shared by all roles
   backend/      Supabase client, auth, and typed database queries (rooms,
@@ -800,3 +820,4 @@ The authoritative list is `layers` in `eslint.config.js`.
 | 2026-12-06 | The host has an inspector: tags with their sources, editable game data and private keys, a preview of what each player is sent, and raw state.                                                                                                    |
 | 2026-12-23 | Queries return every row; phones show a preview plus the viewer's own row, then pages on request (protocol v5). Prompts fold standing tables to one line. Host lists fold after their first few entries.                                          |
 | 2026-12-23 | Games are scripted with Workshop-style rules (event, conditions, actions) built in a slot-by-slot editor; variables are game data; waits suspend saved threads; assignment procedures and the schedule become rule actions and host-button rules. |
+| 2026-12-23 | Programmes are saved in Supabase, private to their owner, created only by allow-listed hosts. They're prepared without players: the editor rehearses a game locally with pretend players. Game panels also show in a room before anyone joins.    |

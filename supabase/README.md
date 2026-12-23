@@ -83,6 +83,16 @@ root, so the project's auth settings must allow it.
    - Copy its client id and client secret into **Authentication → Sign In /
      Providers → Discord** and enable it.
 
+## Saved programmes
+
+`public.programmes` holds hosts' prepared games. Each row belongs to the user
+who saved it (`owner_id` defaults to `auth.uid()` and can't be set by
+clients); only its owner can read, change or delete it, and only
+allow-listed hosts can create one. Names are limited to 80 characters,
+bodies to 256 KB of JSON, and each host to 100 programmes. The body's
+structure is validated by the app (`src/engine/programme`), not the
+database. Programmes are kept until deleted; deleting the user deletes them.
+
 ## Adding a host
 
 Hosting is invite-only. Once someone has signed in on the host page, add them

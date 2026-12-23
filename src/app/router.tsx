@@ -7,12 +7,15 @@ import {
 	Outlet,
 } from '@tanstack/react-router';
 import { JoinCodeSchema, type JoinCode } from '../protocol/role';
+import { z } from 'zod';
 import { RoomIdSchema } from '../protocol/topics';
 import { AudienceRoute } from '../roles/audience/AudienceRoute';
 import { PlayerRoute } from '../roles/player/PlayerRoute';
 import { ScreenRoute } from '../roles/screen/ScreenRoute';
 import { Home } from './Home';
 import { NotFound } from './NotFound';
+
+const ProgrammeIdSchema = z.uuid();
 
 /**
  * URLs are untrusted input (anyone can edit a QR link), so route params are
@@ -51,6 +54,31 @@ export const hostRoomRoute = createRoute({
 	component: lazyRouteComponent(() => import('../roles/host/HostRoomRoute'), 'HostRoomRoute'),
 });
 
+export const programmesRoute = createRoute({
+	getParentRoute: () => rootRoute,
+	path: '/host/programmes',
+	component: lazyRouteComponent(
+		() => import('../roles/host/programmes/ProgrammesRoute'),
+		'ProgrammesRoute',
+	),
+});
+
+export const programmeRoute = createRoute({
+	getParentRoute: () => rootRoute,
+	path: '/host/programmes/$programmeId',
+	params: {
+		parse: ({ programmeId }: { programmeId: string }) => ({
+			programmeId: ProgrammeIdSchema.parse(programmeId),
+		}),
+		stringify: ({ programmeId }: { programmeId: string }) => ({ programmeId }),
+	},
+	errorComponent: NotFound,
+	component: lazyRouteComponent(
+		() => import('../roles/host/programmes/ProgrammeEditorRoute'),
+		'ProgrammeEditorRoute',
+	),
+});
+
 export const joinRoute = createRoute({
 	getParentRoute: () => rootRoute,
 	path: '/join/$code',
@@ -79,6 +107,8 @@ export const routeTree = rootRoute.addChildren([
 	homeRoute,
 	hostRoute,
 	hostRoomRoute,
+	programmesRoute,
+	programmeRoute,
 	joinRoute,
 	screenRoute,
 	audienceRoute,

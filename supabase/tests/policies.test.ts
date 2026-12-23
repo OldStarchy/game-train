@@ -393,6 +393,95 @@ describe('profiles', () => {
 	});
 });
 
+describe('programmes', () => {
+	const body = JSON.stringify({ schemaVersion: 1, name: 'Quiz' });
+
+	async function save(user: TestUser, name = 'Quiz', json = body) {
+		const [row] = await db.as<{ id: string; owner_id: string }>(
+			user,
+			'insert into public.programmes (name, schema_version, body) values ($1, 1, $2::jsonb) returning id, owner_id',
+			[name, json],
+		);
+		if (!row) throw new Error('programme insert returned nothing');
+		return row;
+	}
+
+	it('hosts save programmes as their own', async () => {
+		const host = await db.createUser(false);
+		await allowHost(host);
+		const row = await save(host);
+		expect(row.owner_id).toBe(host.id);
+	});
+
+	it('are private to their owner', async () => {
+		const host = await db.createUser(false);
+		await allowHost(host);
+		const other = await db.createUser(false);
+		await allowHost(other);
+		const { id } = await save(host);
+		expect(await db.as(other, 'select * from public.programmes where id = $1', [id])).toEqual([]);
+		expect(
+			await db.as(other, "update public.programmes set name = 'Mine' where id = $1 returning id", [
+				id,
+			]),
+		).toEqual([]);
+		expect(
+			await db.as(other, 'delete from public.programmes where id = $1 returning id', [id]),
+		).toEqual([]);
+		expect(await db.as(host, 'select id from public.programmes where id = $1', [id])).toHaveLength(
+			1,
+		);
+	});
+
+	it('refuses players and users who are not allowed to host', async () => {
+		expect(await failure(save(await db.createUser(false)))).toMatch(/row-level security/);
+		const anon = await db.createUser(true);
+		await allowHost(anon);
+		expect(await failure(save(anon))).toMatch(/row-level security/);
+	});
+
+	it('cannot be given to someone else', async () => {
+		const host = await db.createUser(false);
+		await allowHost(host);
+		const other = await db.createUser(false);
+		expect(
+			await failure(
+				db.as(
+					host,
+					"insert into public.programmes (owner_id, name, schema_version, body) values ($1, 'x', 1, '{}')",
+					[other.id],
+				),
+			),
+		).toMatch(/permission denied/);
+		const { id } = await save(host);
+		expect(
+			await failure(
+				db.as(host, 'update public.programmes set owner_id = $2 where id = $1', [id, other.id]),
+			),
+		).toMatch(/permission denied/);
+	});
+
+	it('limits names and body size', async () => {
+		const host = await db.createUser(false);
+		await allowHost(host);
+		expect(await failure(save(host, ''))).toMatch(/programme_name_length/);
+		expect(await failure(save(host, 'x'.repeat(81)))).toMatch(/programme_name_length/);
+		expect(await failure(save(host, 'Quiz', '[1,2]'))).toMatch(/programme_body_object/);
+		const huge = JSON.stringify({ blob: 'x'.repeat(300_000) });
+		expect(await failure(save(host, 'Quiz', huge))).toMatch(/programme_body_size/);
+	});
+
+	it('limits how many one host keeps', async () => {
+		const host = await db.createUser(false);
+		await allowHost(host);
+		await db.admin(
+			"insert into public.programmes (owner_id, name, schema_version, body) select $1, 'p' || n, 1, '{}' from generate_series(1, 100) n",
+			[host.id],
+		);
+		expect(await failure(save(host))).toMatch(/Too many saved programmes/);
+	});
+});
+
 describe('retention', () => {
 	it('purges idle rooms and stale anonymous users, keeping active ones', async () => {
 		const host = await db.createUser(false);

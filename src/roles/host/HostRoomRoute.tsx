@@ -14,6 +14,7 @@ import { ConnectionBanner, errorMessage } from '../shared/messages';
 import { ManualPanel } from './ManualPanel';
 import { ShowMore } from '../../widgets/ShowMore';
 import { InspectorPanel } from './InspectorPanel';
+import { RoomProgrammePanel } from './programmes/RoomProgrammePanel';
 import { RuleButtons, RulesPanel } from './rules/RulesPanel';
 import { TagsPanel } from './TagsPanel';
 import { useGame } from './useGame';
@@ -255,9 +256,9 @@ function RoomControl({
 				</section>
 			)}
 
-			{!ended && approved.length > 0 && <RuleButtons state={game.state} dispatch={game.dispatch} />}
+			{!ended && <RuleButtons state={game.state} dispatch={game.dispatch} />}
 
-			{!ended && approved.length > 0 && (
+			{!ended && (
 				<ManualPanel
 					state={game.state}
 					dispatch={game.dispatch}
@@ -266,15 +267,15 @@ function RoomControl({
 				/>
 			)}
 
-			{!ended && approved.length > 0 && (
-				<TagsPanel state={game.state} dispatch={game.dispatch} players={players} />
+			{!ended && <TagsPanel state={game.state} dispatch={game.dispatch} players={players} />}
+
+			{!ended && <RulesPanel state={game.state} dispatch={game.dispatch} />}
+
+			{!ended && (
+				<RoomProgrammePanel state={game.state} dispatch={game.dispatch} roomName={room.name} />
 			)}
 
-			{!ended && approved.length > 0 && <RulesPanel state={game.state} dispatch={game.dispatch} />}
-
-			{!ended && approved.length > 0 && (
-				<InspectorPanel state={game.state} dispatch={game.dispatch} players={players} />
-			)}
+			{!ended && <InspectorPanel state={game.state} dispatch={game.dispatch} players={players} />}
 
 			<section className="stack">
 				<h2>Players ({approved.length})</h2>

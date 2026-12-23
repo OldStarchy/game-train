@@ -1,29 +1,32 @@
 import { Link, useNavigate } from '@tanstack/react-router';
-import { useEffect, useState, type SubmitEvent } from 'react';
+import { useEffect, useState, type ReactNode, type SubmitEvent } from 'react';
 import { signOut, type AuthUser } from '../../backend/auth';
 import type { RoomRow } from '../../backend/database.types';
+import { listProgrammes, type ProgrammeSummary } from '../../backend/programmes';
 import { canHost, createRoom, listOpenRooms } from '../../backend/rooms';
 import { useAuthUser } from '../../app/hooks/useAuthUser';
 import { useServices } from '../../app/services';
 import { errorMessage } from '../shared/messages';
+import { loadProgramme, startGameFrom } from './programmes/saving';
 import { SignInPanel } from './SignInPanel';
 
 export function HostRoute() {
-	const auth = useAuthUser();
-
-	let content;
-	if (auth.status === 'loading') content = <p className="muted">Loading…</p>;
-	else if (!auth.user || auth.user.anonymous) content = <SignInPanel />;
-	else content = <HostGate user={auth.user} />;
-
 	return (
 		<main className="page">
 			<header>
 				<h1>Host a game</h1>
 			</header>
-			{content}
+			<RequireHost>{(user) => <HostDashboard user={user} />}</RequireHost>
 		</main>
 	);
+}
+
+/** Shows its content to signed-in, allow-listed hosts; otherwise sign-in or the allow-list message. */
+export function RequireHost({ children }: { children: (user: AuthUser) => ReactNode }) {
+	const auth = useAuthUser();
+	if (auth.status === 'loading') return <p className="muted">Loading…</p>;
+	if (!auth.user || auth.user.anonymous) return <SignInPanel />;
+	return <HostGate user={auth.user}>{children}</HostGate>;
 }
 
 function SignOutButton() {
@@ -35,8 +38,8 @@ function SignOutButton() {
 	);
 }
 
-/** Checks the allow-list before showing the dashboard. */
-function HostGate({ user }: { user: AuthUser }) {
+/** Checks the allow-list before showing its content. */
+function HostGate({ user, children }: { user: AuthUser; children: (user: AuthUser) => ReactNode }) {
 	const { client } = useServices();
 	const [allowed, setAllowed] = useState<boolean | 'error' | undefined>(undefined);
 
@@ -81,7 +84,7 @@ function HostGate({ user }: { user: AuthUser }) {
 			</div>
 		);
 	}
-	return <HostDashboard user={user} />;
+	return children(user);
 }
 
 function HostDashboard({ user }: { user: AuthUser }) {
@@ -92,6 +95,22 @@ function HostDashboard({ user }: { user: AuthUser }) {
 	const [autoApprove, setAutoApprove] = useState(false);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | undefined>(undefined);
+	const [programmes, setProgrammes] = useState<ProgrammeSummary[]>([]);
+	const [programmeId, setProgrammeId] = useState('');
+
+	useEffect(() => {
+		const effect = { cancelled: false };
+		listProgrammes(client)
+			.then((list) => {
+				if (!effect.cancelled) setProgrammes(list);
+			})
+			.catch(() => {
+				// The dashboard works without them; the programmes page shows the error.
+			});
+		return () => {
+			effect.cancelled = true;
+		};
+	}, [client, user.id]);
 
 	useEffect(() => {
 		const effect = { cancelled: false };
@@ -112,8 +131,20 @@ function HostDashboard({ user }: { user: AuthUser }) {
 		setBusy(true);
 		setError(undefined);
 		try {
-			const room = await createRoom(client, { name: name.trim(), autoApprove });
-			await navigate({ to: '/host/room/$roomId', params: { roomId: room.id } });
+			const options = { name: name.trim(), autoApprove };
+			let roomId: string;
+			if (programmeId) {
+				const loaded = await loadProgramme(client, programmeId);
+				if (!loaded.ok) {
+					setError(loaded.error);
+					setBusy(false);
+					return;
+				}
+				roomId = await startGameFrom(client, loaded.programme, options);
+			} else {
+				roomId = (await createRoom(client, options)).id;
+			}
+			await navigate({ to: '/host/room/$roomId', params: { roomId } });
 		} catch (err) {
 			setError(errorMessage(err));
 			setBusy(false);
@@ -147,6 +178,21 @@ function HostDashboard({ user }: { user: AuthUser }) {
 					/>
 					Let players in without approval
 				</label>
+				<label htmlFor="room-programme">Programme</label>
+				<select
+					id="room-programme"
+					value={programmeId}
+					onChange={(e) => {
+						setProgrammeId(e.target.value);
+					}}
+				>
+					<option value="">None: set up as you go</option>
+					{programmes.map((p) => (
+						<option key={p.id} value={p.id}>
+							{p.name}
+						</option>
+					))}
+				</select>
 				<button type="submit" disabled={busy || !name.trim()}>
 					{busy ? 'Creating…' : 'Create game'}
 				</button>
@@ -165,6 +211,15 @@ function HostDashboard({ user }: { user: AuthUser }) {
 					</ul>
 				</section>
 			)}
+			<section className="stack">
+				<h2>Programmes</h2>
+				<p className="muted">
+					Prepare games in advance (teams, rules, starting data) and rehearse them without players.
+				</p>
+				<p>
+					<Link to="/host/programmes">Your programmes</Link>
+				</p>
+			</section>
 			<SignOutButton />
 		</div>
 	);

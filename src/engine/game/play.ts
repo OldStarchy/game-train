@@ -27,6 +27,8 @@ import {
 	type ScriptHost,
 	type ScriptWidget,
 } from '../script';
+import { applyProgramme } from '../programme/convert';
+import type { Programme } from '../programme/schema';
 import { reduceCore, withUndo, type CoreAction } from './reducer';
 import { subjectKey, type GameState, type RosterPlayer } from './state';
 import { matchesPattern } from './tags';
@@ -44,7 +46,9 @@ export type GameAction =
 	/** The host pressed a rule's button. */
 	| { type: 'press'; rule: string }
 	/** The host's timer: judge buzzers, resume waiting rules. */
-	| { type: 'tick' };
+	| { type: 'tick' }
+	/** Set the game up from a programme, keeping the players and what's showing. Not undoable. */
+	| { type: 'load-programme'; programme: Programme };
 
 export interface GameContext extends ReducerContext {
 	/** In [0, 1). The engine has no randomness of its own. */
@@ -297,6 +301,9 @@ export function reduceGame(
 		}
 		case 'set-rules':
 			next = { ...state, script: setRules(state.script, action.rules) };
+			break;
+		case 'load-programme':
+			next = applyProgramme(state, action.programme);
 			break;
 		case 'press': {
 			const rule = state.script.rules.find((r) => r.id === action.rule);

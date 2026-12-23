@@ -982,21 +982,25 @@ select {
 
 /* Rules editor --------------------------------------------------------------- */
 
-.rules-panel > summary {
+.rules-panel > summary,
+.room-programme > summary {
 	cursor: pointer;
 	list-style: none;
 }
 
-.rules-panel > summary h2 {
+.rules-panel > summary h2,
+.room-programme > summary h2 {
 	display: inline;
 }
 
-.rules-panel > summary::before {
+.rules-panel > summary::before,
+.room-programme > summary::before {
 	content: '▸ ';
 	color: var(--muted);
 }
 
-.rules-panel[open] > summary::before {
+.rules-panel[open] > summary::before,
+.room-programme[open] > summary::before {
 	content: '▾ ';
 }
 
@@ -1187,4 +1191,48 @@ ol.actions {
 	width: 100%;
 	font-family: ui-monospace, monospace;
 	font-size: 0.85rem;
+}
+
+/* Programmes ----------------------------------------------------------------- */
+
+.title-input {
+	font-size: 1.6rem;
+	font-weight: 800;
+}
+
+.programme-list li {
+	display: flex;
+	align-items: baseline;
+	gap: 0.6rem;
+	flex-wrap: wrap;
+}
+
+.programme-list .actions,
+.programme-list .link {
+	margin-left: auto;
+}
+
+.rehearsal-bar {
+	border: 1px solid var(--accent);
+}
+
+.pretend-phones {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+	gap: 0.8rem;
+}
+
+.pretend-phone {
+	display: grid;
+	gap: 0.3rem;
+}
+
+.pretend-name {
+	font-weight: 700;
+	color: var(--muted);
+}
+
+.pretend-phone .phone-preview {
+	width: 100%;
+	min-height: 20rem;
 }

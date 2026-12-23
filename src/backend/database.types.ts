@@ -51,6 +51,20 @@ export interface Database {
 				Update: { role?: MemberRole; status?: MemberStatus };
 				Relationships: [];
 			};
+			programmes: {
+				Row: {
+					id: string;
+					owner_id: string;
+					name: string;
+					schema_version: number;
+					body: Json;
+					created_at: string;
+					updated_at: string;
+				};
+				Insert: { name: string; schema_version: number; body: Json };
+				Update: { name?: string; schema_version?: number; body?: Json };
+				Relationships: [];
+			};
 		};
 		Views: { [_ in never]: never };
 		Functions: {
@@ -69,9 +83,12 @@ export interface Database {
 	};
 }
 
+export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
+
 export type MemberRole = 'player' | 'screen' | 'audience' | 'moderator';
 export type MemberStatus = 'pending' | 'approved' | 'kicked' | 'banned';
 
 export type RoomRow = Database['public']['Tables']['rooms']['Row'];
 export type MemberRow = Database['public']['Tables']['room_members']['Row'];
 export type ProfileRow = Database['public']['Tables']['profiles']['Row'];
+export type ProgrammeRow = Database['public']['Tables']['programmes']['Row'];

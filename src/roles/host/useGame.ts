@@ -4,16 +4,15 @@ import {
 	initialGameState,
 	migrateSavedGame,
 	playerMatches,
-	reduceGame,
 	SAVED_GAME_VERSION,
 	scoreOf,
-	type GameAction,
 	type GameState,
 } from '../../engine/game';
 import { promptFor } from '../../engine/segments/manual';
 import { monotonicNow } from '../../lib/clock';
 import type { HostSession, HostSnapshot, ReceivedTyping } from '../../session/hostSession';
 import type { SessionStore } from '../../session/sessionStore';
+import { useGameEngine } from './useGameEngine';
 
 /** A device that says it's typing but then goes quiet this long is shown as not typing. */
 const TYPING_TIMEOUT_MS = 8000;
@@ -56,6 +55,11 @@ function save(roomId: string, state: GameState): void {
 	}
 }
 
+/** Set up a new room's game before its page opens (from a programme). */
+export function seedRoomGame(roomId: string, state: GameState): void {
+	save(roomId, state);
+}
+
 /**
  * Runs the game on the host: dispatches host actions and player inputs to the
  * engine, judges buzzers on time, and sends every member their own view (as
@@ -66,38 +70,7 @@ export function useGame(
 	store: SessionStore<HostSnapshot, HostSession>,
 	players: readonly GamePlayer[],
 ) {
-	const [state, setState] = useState<GameState>(() => load(roomId) ?? initialGameState());
-	const stateRef = useRef(state);
-	const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-
-	// A stable dispatcher; ticks for buzzer judging re-enter it from a timer.
-	const [dispatch] = useState(() => {
-		const run = (action: GameAction) => {
-			const result = reduceGame(stateRef.current, action, {
-				now: monotonicNow(),
-				random: Math.random,
-			});
-			stateRef.current = result.state;
-			setState(result.state);
-			if (result.wakeAt !== undefined) {
-				clearTimeout(timer.current);
-				timer.current = setTimeout(
-					() => {
-						run({ type: 'tick' });
-					},
-					Math.max(0, result.wakeAt - monotonicNow()) + 5,
-				);
-			}
-		};
-		return run;
-	});
-
-	useEffect(
-		() => () => {
-			clearTimeout(timer.current);
-		},
-		[],
-	);
+	const { state, dispatch } = useGameEngine(() => load(roomId) ?? initialGameState());
 
 	// Tell the engine who's in the room; rules react to players joining and leaving.
 	useEffect(() => {
