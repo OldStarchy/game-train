@@ -1247,3 +1247,23 @@ ol.actions {
 	width: min(80cqi, 20rem);
 	font-size: clamp(1rem, 9cqi, 2.2rem);
 }
+
+/* On a phone, pretend phones are a strip to swipe through, so the host's
+   controls stay close by. */
+@media (max-width: 40rem) {
+	.pretend-phones {
+		display: flex;
+		overflow-x: auto;
+		padding-bottom: 0.4rem;
+	}
+
+	.pretend-phone {
+		flex: 0 0 10.5rem;
+	}
+
+	.pretend-phone .phone-preview {
+		min-height: 14rem;
+		padding: 0.6rem;
+		border-radius: 1rem;
+	}
+}
