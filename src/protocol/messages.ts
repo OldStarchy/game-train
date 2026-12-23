@@ -135,8 +135,16 @@ export const InfoBlockSchema = z.object({
 	pageSize: z.number().int().positive().max(MAX_BLOCK_ROWS).optional(),
 	/** The rows are in a meaningful order, so their positions are worth showing. */
 	ranked: z.boolean().optional(),
+	/** With `ranked`: each row's rank (rows that tie share one), aligned with `rows`. */
+	ranks: z.array(z.number().int().positive()).max(MAX_BLOCK_ROWS).optional(),
 	/** The viewer's own row (their player, or their team), wherever it falls. */
-	own: z.object({ index: z.number().int().nonnegative(), cells: RowSchema }).optional(),
+	own: z
+		.object({
+			index: z.number().int().nonnegative(),
+			rank: z.number().int().positive().optional(),
+			cells: RowSchema,
+		})
+		.optional(),
 });
 export type InfoBlock = z.infer<typeof InfoBlockSchema>;
 

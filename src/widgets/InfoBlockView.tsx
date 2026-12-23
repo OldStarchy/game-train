@@ -84,7 +84,7 @@ export function InfoBlockView({
 					{title && <span className="info-title">{title}</span>}
 					{line && (
 						<span className={own ? 'own' : undefined}>
-							{block.ranked ? `${String(line.index + 1)}. ` : ''}
+							{block.ranked ? `${String(own?.rank ?? line.index + 1)}. ` : ''}
 							{line.cells.map(show).join(' · ')}
 						</span>
 					)}
@@ -118,9 +118,20 @@ export function InfoBlockView({
 			<Rows
 				block={block}
 				entries={[
-					...rows.map((cells, i) => ({ index: offset + i, cells })),
+					...rows.map((cells, i) => ({
+						index: offset + i,
+						rank: block.ranks?.[i] ?? offset + i + 1,
+						cells,
+					})),
 					...(pinned
-						? [{ index: pinned.index, cells: pinned.cells, gap: pinned.index > lastShown }]
+						? [
+								{
+									index: pinned.index,
+									rank: pinned.rank ?? pinned.index + 1,
+									cells: pinned.cells,
+									gap: pinned.index > lastShown,
+								},
+							]
 						: []),
 				]}
 			/>
@@ -137,29 +148,33 @@ export function InfoBlockView({
 			)}
 			{onPage && current !== null && (
 				<nav className="info-pager" aria-label={`${title ?? 'List'} pages`}>
-					<button
-						type="button"
-						className="secondary small"
-						disabled={current === 0}
-						onClick={() => {
-							ask(current - 1);
-						}}
-					>
-						Previous
-					</button>
-					<span className="muted small">
-						{current + 1} of {pages}
-					</span>
-					<button
-						type="button"
-						className="secondary small"
-						disabled={current >= pages - 1}
-						onClick={() => {
-							ask(current + 1);
-						}}
-					>
-						Next
-					</button>
+					{pages > 1 && (
+						<>
+							<button
+								type="button"
+								className="secondary small"
+								disabled={current === 0}
+								onClick={() => {
+									ask(current - 1);
+								}}
+							>
+								Previous
+							</button>
+							<span className="muted small">
+								{current + 1} of {pages}
+							</span>
+							<button
+								type="button"
+								className="secondary small"
+								disabled={current >= pages - 1}
+								onClick={() => {
+									ask(current + 1);
+								}}
+							>
+								Next
+							</button>
+						</>
+					)}
 					<button
 						type="button"
 						className="link small"
@@ -178,6 +193,8 @@ export function InfoBlockView({
 interface Entry {
 	/** Position in the whole result. */
 	index: number;
+	/** Place in the ranking; rows that tie share one. */
+	rank: number;
 	cells: Row;
 	/** Rows were skipped before this one. */
 	gap?: boolean;
@@ -186,7 +203,7 @@ interface Entry {
 function Rows({ block, entries }: { block: InfoBlock; entries: readonly Entry[] }) {
 	const { columns, headings, ranked, own } = block;
 	const isOwn = (e: Entry) => own?.index === e.index;
-	const rank = (e: Entry) => (ranked ? `${String(e.index + 1)}. ` : '');
+	const rank = (e: Entry) => (ranked ? `${String(e.rank)}. ` : '');
 
 	if (columns.length === 1) {
 		return (
@@ -229,7 +246,7 @@ function Rows({ block, entries }: { block: InfoBlock; entries: readonly Entry[] 
 						data-gap={e.gap ? '' : undefined}
 						aria-current={isOwn(e) || undefined}
 					>
-						{ranked && <td className="info-rank">{e.index + 1}</td>}
+						{ranked && <td className="info-rank">{e.rank}</td>}
 						{columns.map((c, j) => (
 							<td key={c}>{show(e.cells[j])}</td>
 						))}

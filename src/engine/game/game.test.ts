@@ -209,7 +209,8 @@ describe('queries, as each viewer sees them', () => {
 					offset: 0,
 					total: 2,
 					ranked: true,
-					own: { index: 0, cells: ['red', 0] },
+					ranks: [1, 1],
+					own: { index: 0, rank: 1, cells: ['red', 0] },
 				},
 			],
 		});
@@ -266,7 +267,8 @@ describe('queries, as each viewer sees them', () => {
 				offset: 0,
 				total: 23,
 				ranked: true,
-				own: { index: 20, cells: ['P2', 2] },
+				ranks: [1, 2, 3],
+				own: { index: 20, rank: 21, cells: ['P2', 2] },
 			});
 			expect(block).not.toHaveProperty('pageSize');
 		});
@@ -292,7 +294,7 @@ describe('queries, as each viewer sees them', () => {
 
 		it('marks the team a viewer is on as theirs', () => {
 			const block = infoBlockFor(TEAM_SCORES_CARD, asPlayer(B), ctx(teams()));
-			expect(block?.own).toEqual({ index: 1, cells: ['blue', 0] });
+			expect(block?.own).toEqual({ index: 1, rank: 1, cells: ['blue', 0] });
 		});
 	});
 

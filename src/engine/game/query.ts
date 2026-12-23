@@ -229,14 +229,29 @@ export function infoBlockFor(
 	const window = paging ? result.slice(offset, offset + pageSize) : result.slice(0, preview);
 	const ownIndex = result.findIndex((r) => r.own);
 	const own = result[ownIndex];
+	const orderKeys = (widget.query.orderBy ?? []).map((o) => o.key);
+	const ranked = orderKeys.length > 0;
+	// Competition ranking: rows equal on every order key share a rank (1, 1, 3).
+	const ranks: number[] = [];
+	result.forEach((r, i) => {
+		const prev = result[i - 1];
+		const tied = prev !== undefined && orderKeys.every((k) => prev.row[k] === r.row[k]);
+		ranks.push(tied ? (ranks[i - 1] ?? i + 1) : i + 1);
+	});
 
 	return {
 		...base,
 		rows: window.map(cells),
 		offset,
 		...(paging && { pageSize }),
-		...((widget.query.orderBy?.length ?? 0) > 0 && { ranked: true }),
-		...(own && { own: { index: ownIndex, cells: cells(own) } }),
+		...(ranked && { ranked: true, ranks: ranks.slice(offset, offset + window.length) }),
+		...(own && {
+			own: {
+				index: ownIndex,
+				...(ranked && { rank: ranks[ownIndex] ?? ownIndex + 1 }),
+				cells: cells(own),
+			},
+		}),
 	};
 }
 
