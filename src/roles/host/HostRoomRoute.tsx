@@ -303,11 +303,16 @@ function RoomControl({
 				</Panel>
 			)}
 
-			{!ended && (
-				<HowToRun state={game.state} dispatch={game.dispatch} defaultOpen={players.length === 0} />
+			{!ended && players.length === 0 && (
+				<HowToRun state={game.state} dispatch={game.dispatch} defaultOpen />
 			)}
 
 			{!ended && <ProgrammeControls state={game.state} dispatch={game.dispatch} />}
+
+			{/* Once people are in, the controls lead. */}
+			{!ended && players.length > 0 && (
+				<HowToRun state={game.state} dispatch={game.dispatch} defaultOpen={false} />
+			)}
 
 			{!ended && (
 				<SharedScreenPanel
