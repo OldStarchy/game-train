@@ -1,7 +1,7 @@
 import { assertNever } from '../../lib/assertNever';
 import { WidgetSpecSchema, type WidgetSpec } from '../../protocol/widgetSchemas';
 import type { ReducerContext, ReducerResult } from '../context';
-import type { Targets } from '../segments/manual';
+import { promptFor, type ManualAction, type Targets } from '../segments/manual';
 import {
 	allTags,
 	asPlayer,
@@ -15,6 +15,7 @@ import {
 	pressButton,
 	runDue,
 	setRules,
+	getData,
 	toData,
 	toList,
 	toNumber,
@@ -29,8 +30,9 @@ import {
 } from '../script';
 import { applyProgramme } from '../programme/convert';
 import type { Programme } from '../programme/schema';
-import { reduceCore, withUndo, type CoreAction } from './reducer';
-import { subjectKey, type GameState, type RosterPlayer } from './state';
+import { resolveWidget, controlPressed } from '../widget/resolve';
+import { playerMatches, reduceCore, withUndo, type CoreAction } from './reducer';
+import type { GameState, RosterPlayer } from './state';
 import { matchesPattern } from './tags';
 
 /**
@@ -48,7 +50,15 @@ export type GameAction =
 	/** The host's timer: judge buzzers, resume waiting rules. */
 	| { type: 'tick' }
 	/** Set the game up from a programme, keeping the players and what's showing. Not undoable. */
-	| { type: 'load-programme'; programme: Programme };
+	| { type: 'load-programme'; programme: Programme }
+	/** Change parts of the programme behind this game. Not undoable: it's authoring, not play. */
+	| { type: 'edit-programme'; change: ProgrammeChange }
+	/** The host used a control in one of the programme's widgets. */
+	| { type: 'use-control'; widget: string; id: string; value?: string };
+
+export type ProgrammeChange = Partial<
+	Pick<GameState, 'tables' | 'widgets' | 'settings' | 'guide' | 'layout' | 'admin' | 'screen'>
+>;
 
 export interface GameContext extends ReducerContext {
 	/** In [0, 1). The engine has no randomness of its own. */
@@ -84,7 +94,7 @@ function buildWidget(widget: ScriptWidget, env: EvalEnv): WidgetSpec | string {
 			break;
 		}
 		case 'buzzer': {
-			const label = text(widget.label, env, 80);
+			const label = text(widget.label, env, 300);
 			spec = { kind: 'buzzer', ...(label && { label }) };
 			break;
 		}
@@ -104,6 +114,18 @@ function buildWidget(widget: ScriptWidget, env: EvalEnv): WidgetSpec | string {
 		case 'flash':
 			spec = { kind: 'flash', color: widget.color, pattern: 'solid' };
 			break;
+		case 'number-input': {
+			const unit = text(widget.unit, env, 12);
+			spec = {
+				kind: 'number-input',
+				prompt: text(widget.prompt, env, 300),
+				...(unit && { unit }),
+			};
+			break;
+		}
+		case 'custom':
+			spec = { kind: 'custom', widget: widget.widget };
+			break;
 		default:
 			return assertNever(widget);
 	}
@@ -115,6 +137,8 @@ function targetsOf(effect: Extract<Effect, { do: 'show' }>, env: EvalEnv): Targe
 	switch (effect.to.kind) {
 		case 'everyone':
 			return 'all';
+		case 'screens':
+			return 'screens';
 		case 'selector':
 			return { selector: effect.to.selector };
 		case 'players':
@@ -145,8 +169,7 @@ function perform(
 			const value =
 				effect.do === 'set'
 					? toData(ev(effect.value))
-					: toNumber(state.data[subjectKey(subject)]?.[effect.key] ?? null) +
-						toNumber(ev(effect.amount));
+					: toNumber(getData(state, subject, effect.key)) + toNumber(ev(effect.amount));
 			return apply({ type: 'set-data', subject, key: effect.key, value });
 		}
 		case 'give-tag':
@@ -154,7 +177,7 @@ function perform(
 			const holder = asSubject(ev(effect.do === 'give-tag' ? effect.to : effect.from));
 			const tag = asTag(ev(effect.tag));
 			if (tag === null) return { state, error: 'Not a tag name' };
-			if (holder === null || holder === 'game')
+			if (holder === null || holder === 'game' || 'row' in holder)
 				return { state, error: 'Only players and tags can have tags' };
 			return apply({ type: 'tag', on: holder, tag, add: effect.do === 'give-tag' });
 		}
@@ -204,6 +227,18 @@ function perform(
 			return apply({ type: 'manual', action: { type: 'publish' } });
 		case 'clear-screens':
 			return apply({ type: 'manual', action: { type: 'clear' } });
+		case 'rearm-buzzers': {
+			let next = state;
+			for (const p of state.manual.prompts) {
+				if (p.widget.kind !== 'buzzer') continue;
+				next = applyQuietly(
+					next,
+					{ type: 'manual', action: { type: 'rearm', promptId: p.id } },
+					ctx,
+				).state;
+			}
+			return { state: next };
+		}
 		case 'lock-answers': {
 			let next = state;
 			for (const p of state.manual.prompts) {
@@ -242,7 +277,7 @@ function eventsOf(before: GameState, after: GameState, action: CoreAction): Scri
 		const response = prompt?.responses[from];
 		const old = before.manual.prompts.find((p) => p.id === promptId)?.responses[from];
 		if (prompt && response && response !== old) {
-			if (response.kind === 'text')
+			if (response.kind === 'text' || response.kind === 'number')
 				events.push({ on: 'answered', player: from, value: response.value });
 			if (response.kind === 'choice' && prompt.widget.kind === 'choice') {
 				events.push({
@@ -254,6 +289,22 @@ function eventsOf(before: GameState, after: GameState, action: CoreAction): Scri
 		}
 	}
 	return events;
+}
+
+/** The event for a player using a control in the custom widget they're being shown. */
+function controlUsed(state: GameState, action: ManualAction): ScriptEvent | null {
+	if (action.type !== 'input' || action.input.kind !== 'control') return null;
+	const prompt = promptFor(state.manual, action.from, (id, selector) =>
+		playerMatches(state, id, selector),
+	);
+	if (!prompt || prompt.id !== action.promptId || prompt.locked) return null;
+	const { widget } = prompt;
+	const def =
+		widget.kind === 'custom' ? state.widgets.find((w) => w.id === widget.widget) : undefined;
+	if (!def) return null;
+	const { id, value } = action.input;
+	const use = controlPressed(resolveWidget(def, action.from, state), id, value);
+	return use && { on: 'control', player: action.from, name: use.name, value: use.value };
 }
 
 function snapshot(state: GameState, label: string): GameState {
@@ -305,6 +356,17 @@ export function reduceGame(
 		case 'load-programme':
 			next = applyProgramme(state, action.programme);
 			break;
+		case 'edit-programme':
+			next = { ...state, ...action.change };
+			break;
+		case 'use-control': {
+			const def = state.widgets.find((w) => w.id === action.widget);
+			const use = def && controlPressed(resolveWidget(def, null, state), action.id, action.value);
+			if (!use) return { state };
+			next = snapshot(state, use.label.slice(0, 30) || use.name);
+			events.push({ on: 'control', player: null, name: use.name, value: use.value });
+			break;
+		}
 		case 'press': {
 			const rule = state.script.rules.find((r) => r.id === action.rule);
 			if (!rule) return { state };
@@ -333,6 +395,12 @@ export function reduceGame(
 		case 'delete-data':
 		case 'set-private':
 		case 'undo': {
+			const used = action.type === 'manual' ? controlUsed(state, action.action) : null;
+			if (used) {
+				events.push(used);
+				next = state;
+				break;
+			}
 			const result = reduceCore(state, action, ctx);
 			if (result.state === state) return result;
 			events.push(...eventsOf(state, result.state, action));

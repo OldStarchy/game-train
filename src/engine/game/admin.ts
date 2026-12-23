@@ -24,7 +24,14 @@ export interface CardsWidget {
 	fields: readonly CardField[];
 }
 
-export type AdminWidget = CardsWidget;
+/** One of the programme's custom widgets, as controls for the host. */
+export interface HostControls {
+	kind: 'controls';
+	id: string;
+	widget: string;
+}
+
+export type AdminWidget = CardsWidget | HostControls;
 
 /** Built in: a card per team with its points, members and tags. */
 export const TEAM_CARDS: CardsWidget = {

@@ -31,6 +31,11 @@ export function programmeFromState(
 		layout: [...state.layout],
 		admin: [...state.admin],
 		rules: [...state.script.rules],
+		tables: [...state.tables],
+		widgets: [...state.widgets],
+		screen: state.screen,
+		settings: [...state.settings],
+		guide: state.guide,
 	};
 }
 
@@ -42,7 +47,7 @@ export function programmeFromState(
 export function applyProgramme(state: GameState, programme: Programme): GameState {
 	const data: Record<string, GameData[string]> = {};
 	for (const [subject, entries] of Object.entries(state.data)) {
-		if (subject !== 'game' && !subject.startsWith(TAG_PREFIX)) data[subject] = entries;
+		if (subject.startsWith('player:')) data[subject] = entries;
 	}
 	if (programme.data.game) data.game = { ...programme.data.game };
 	for (const [tag, entries] of Object.entries(programme.data.tags ?? {})) {
@@ -58,6 +63,11 @@ export function applyProgramme(state: GameState, programme: Programme): GameStat
 		layout: [...programme.layout],
 		admin: [...programme.admin],
 		script: setRules(state.script, programme.rules),
+		tables: [...programme.tables],
+		widgets: [...programme.widgets],
+		screen: programme.screen,
+		settings: [...programme.settings],
+		guide: programme.guide,
 		undo: [],
 	};
 }

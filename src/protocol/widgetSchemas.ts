@@ -1,4 +1,8 @@
 import { z } from 'zod';
+import { ColorSchema } from './colors';
+import { ControlInputSchema, MAX_ELEMENTS, WidgetNodeSchema } from './customWidget';
+
+export { COLORS, ColorSchema, type Color } from './colors';
 
 /**
  * Widgets: the UI primitives a host can put on a device (docs/design.md,
@@ -9,22 +13,9 @@ import { z } from 'zod';
 
 const text = (max: number) => z.string().max(max);
 
-export const COLORS = [
-	'red',
-	'orange',
-	'yellow',
-	'green',
-	'blue',
-	'purple',
-	'pink',
-	'white',
-] as const;
-export const ColorSchema = z.enum(COLORS);
-export type Color = z.infer<typeof ColorSchema>;
-
-export const WidgetSpecSchema = z.discriminatedUnion('kind', [
+const BUILT_IN_SPECS = [
 	z.object({ kind: z.literal('text'), title: text(80).optional(), body: text(500) }),
-	z.object({ kind: z.literal('buzzer'), label: text(80).optional() }),
+	z.object({ kind: z.literal('buzzer'), label: text(300).optional() }),
 	z.object({
 		kind: z.literal('text-input'),
 		prompt: text(300),
@@ -41,9 +32,28 @@ export const WidgetSpecSchema = z.discriminatedUnion('kind', [
 		pattern: z.enum(['solid', 'pulse', 'strobe']),
 		label: text(80).optional(),
 	}),
+	z.object({
+		kind: z.literal('number-input'),
+		prompt: text(300),
+		/** Shown beside the box, e.g. "$" or "km". */
+		unit: text(12).optional(),
+	}),
+] as const;
+
+export const WidgetSpecSchema = z.discriminatedUnion('kind', [
+	...BUILT_IN_SPECS,
+	/** One of the programme's own widgets, by id. */
+	z.object({ kind: z.literal('custom'), widget: text(40) }),
 ]);
 export type WidgetSpec = z.infer<typeof WidgetSpecSchema>;
 export type WidgetKind = WidgetSpec['kind'];
+
+/** What a device is sent to draw: as authored, except custom widgets, which arrive evaluated. */
+export const WidgetContentSchema = z.discriminatedUnion('kind', [
+	...BUILT_IN_SPECS,
+	z.object({ kind: z.literal('custom'), children: z.array(WidgetNodeSchema).max(MAX_ELEMENTS) }),
+]);
+export type WidgetContent = z.infer<typeof WidgetContentSchema>;
 
 /** One device's state for the widget it's showing. */
 export const WidgetStateSchema = z.discriminatedUnion('kind', [
@@ -54,6 +64,11 @@ export const WidgetStateSchema = z.discriminatedUnion('kind', [
 		status: z.enum(['armed', 'pressed', 'won', 'lost', 'locked']),
 	}),
 	z.object({ kind: z.literal('text-input'), submitted: text(280).nullable(), locked: z.boolean() }),
+	z.object({
+		kind: z.literal('number-input'),
+		submitted: z.number().nullable(),
+		locked: z.boolean(),
+	}),
 	z.object({
 		kind: z.literal('choice'),
 		selected: z.number().int().min(0).max(7).nullable(),
@@ -75,6 +90,8 @@ export const WidgetInputSchema = z.discriminatedUnion('kind', [
 		error: z.number().nonnegative().max(60_000).optional(),
 	}),
 	z.object({ kind: z.literal('text'), value: text(280) }),
+	z.object({ kind: z.literal('number'), value: z.number() }),
+	ControlInputSchema,
 	z.object({ kind: z.literal('choice'), index: z.number().int().min(0).max(7) }),
 ]);
 export type WidgetInput = z.infer<typeof WidgetInputSchema>;

@@ -6,12 +6,13 @@ import type { Transport } from '../transport/types';
 export interface Services {
 	client: Client;
 	transport: Transport;
+	config: BackendConfig;
 }
 
 const ServicesContext = createContext<Services | null>(null);
 
-export function createServices(config: BackendConfig): Services {
-	const client = createBackendClient(config);
+export function createServices(config: BackendConfig, identity?: string): Services {
+	const client = createBackendClient(config, identity);
 	const transport = new SupabaseTransport(
 		client,
 		import.meta.env.DEV
@@ -20,7 +21,18 @@ export function createServices(config: BackendConfig): Services {
 				}
 			: undefined,
 	);
-	return { client, transport };
+	return { client, transport, config };
+}
+
+let screen: Services | undefined;
+
+/**
+ * Services for a shared screen, signed in separately, so one browser can be
+ * the host (or a player) and a screen at once.
+ */
+export function screenServices(main: Services): Services {
+	screen ??= createServices(main.config, 'screen');
+	return screen;
 }
 
 export function ServicesProvider({

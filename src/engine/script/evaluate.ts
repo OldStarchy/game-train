@@ -11,11 +11,13 @@ import {
 	type TagGraph,
 	type TagName,
 } from '../game/tags';
+import type { Table } from '../game/tables';
 import { assertNever } from '../../lib/assertNever';
 import type { Expr } from './schema';
 
-/** A player or tag a value can refer to, or the game itself. */
-export type Ref = { player: UserId } | { tag: TagName } | { game: true };
+/** Something with data that a value can refer to: a player, a tag, a table's row or the game itself. */
+export type Ref =
+	{ player: UserId } | { tag: TagName } | { row: { table: string; id: string } } | { game: true };
 
 /** What expressions evaluate to. Lists hold any values, including refs. */
 export type Value = DataValue | Ref | readonly Value[];
@@ -26,17 +28,26 @@ export interface World {
 	tagNames: readonly TagName[];
 	data: GameData;
 	roster: readonly { userId: UserId; name: string }[];
+	tables: readonly Table[];
 }
 
 export interface EvalEnv {
 	world: World;
 	eventPlayer: UserId | null;
-	eventValue: DataValue;
+	eventValue: Value;
 	/** `for each` items by name. */
 	items: Readonly<Record<string, Value>>;
 	/** In [0, 1), from the reducer context. */
 	random: () => number;
+	/**
+	 * How many more expressions may be evaluated. Lists within lists multiply, so
+	 * a programme could otherwise hang the host; once it's spent, everything is
+	 * nothing.
+	 */
+	budget: { left: number };
 }
+
+export const EVAL_BUDGET = 200_000;
 
 // ---------------------------------------------------------------------------
 // Values
@@ -65,6 +76,7 @@ export function asSubject(v: Value): Subject | null {
 	if (!isRef(v)) return null;
 	if ('player' in v) return { player: v.player };
 	if ('tag' in v) return { tag: v.tag };
+	if ('row' in v) return { row: v.row };
 	return 'game';
 }
 
@@ -94,6 +106,12 @@ export function nameOf(v: Value, world: World): string {
 	if (isRef(v)) {
 		if ('player' in v) return world.roster.find((p) => p.userId === v.player)?.name ?? 'Someone';
 		if ('tag' in v) return valueOf(v.tag);
+		if ('row' in v) {
+			// A row goes by its first column.
+			const table = world.tables.find((t) => t.id === v.row.table);
+			const first = table?.columns[0]?.key;
+			return first === undefined ? '' : nameOf(getData(world, { row: v.row }, first), world);
+		}
 		return 'the game';
 	}
 	if (v === null) return '';
@@ -121,6 +139,10 @@ export function fromData(v: DataValue, world: World): Value {
 	if (v.startsWith('player:')) {
 		const id = v.slice('player:'.length);
 		if (world.roster.some((p) => p.userId === id)) return { player: id };
+	}
+	if (v.startsWith('row:')) {
+		const [, table, id] = v.split(':');
+		if (table && id && findRow(world, table, id)) return { row: { table, id } };
 	}
 	if (v.startsWith('tag:')) {
 		const tag = v.slice('tag:'.length);
@@ -152,7 +174,16 @@ export function equals(a: Value, b: Value): boolean {
 // ---------------------------------------------------------------------------
 
 export function getData(world: World, subject: Subject, key: string): Value {
-	return fromData(world.data[subjectKey(subject)]?.[key] ?? null, world);
+	const entries = world.data[subjectKey(subject)];
+	if (entries && key in entries) return fromData(entries[key] ?? null, world);
+	if (subject !== 'game' && 'row' in subject) {
+		return findRow(world, subject.row.table, subject.row.id)?.cells[key] ?? null;
+	}
+	return null;
+}
+
+function findRow(world: World, table: string, id: string) {
+	return world.tables.find((t) => t.id === table)?.rows.find((r) => r.id === id);
 }
 
 /** Every tag the game knows about. */
@@ -189,7 +220,34 @@ export function playersMatching(world: World, selector: string): UserId[] {
 // Evaluation
 // ---------------------------------------------------------------------------
 
+/** An answer reduced to what matters: "The  Beatles!" and "beatles" are the same. */
+function normaliseAnswer(text: string): string {
+	const words = text
+		.normalize('NFD')
+		.replace(/\p{M}/gu, '')
+		.toLowerCase()
+		.replace(/&/g, ' and ')
+		.replace(/[^\p{L}\p{N}]+/gu, ' ')
+		.trim();
+	return words.replace(/^(the|a|an) (?=.)/, '');
+}
+
+/** `accepted` may list alternatives: "UK | United Kingdom". */
+export function isAnswer(given: string, accepted: string): boolean {
+	const got = normaliseAnswer(given);
+	return got !== '' && accepted.split('|').some((a) => normaliseAnswer(a) === got);
+}
+
+function byKey(world: World, items: readonly Value[], key: string, lowest: boolean): Value[] {
+	const score = (v: Value) => {
+		const subject = asSubject(v);
+		return subject === null ? 0 : toNumber(getData(world, subject, key));
+	};
+	return [...items].sort((a, b) => (lowest ? score(a) - score(b) : score(b) - score(a)));
+}
+
 export function evaluate(expr: Expr, env: EvalEnv): Value {
+	if (env.budget.left-- <= 0) return null;
 	const { world } = env;
 	const ev = (e: Expr) => evaluate(e, env);
 	switch (expr.op) {
@@ -320,6 +378,31 @@ export function evaluate(expr: Expr, env: EvalEnv): Value {
 			}
 			return best;
 		}
+		case 'rows':
+			return (world.tables.find((t) => t.id === expr.table)?.rows ?? []).map((r) => ({
+				row: { table: expr.table, id: r.id },
+			}));
+		case 'filter':
+			return toList(ev(expr.of)).filter((item) =>
+				toBool(evaluate(expr.where, { ...env, items: { ...env.items, [expr.as]: item } })),
+			);
+		case 'sort':
+			return byKey(world, toList(ev(expr.of)), expr.key, expr.lowest);
+		case 'distinct': {
+			const out: Value[] = [];
+			for (const item of toList(ev(expr.of))) {
+				const subject = asSubject(item);
+				const value = subject === null ? null : getData(world, subject, expr.key);
+				if (value !== null && !out.some((v) => equals(v, value))) out.push(value);
+			}
+			return out;
+		}
+		case 'item-at':
+			return toList(ev(expr.of))[Math.round(toNumber(ev(expr.index))) - 1] ?? null;
+		case 'either':
+			return toBool(ev(expr.cond)) ? ev(expr.then) : ev(expr.else);
+		case 'is-answer':
+			return isAnswer(nameOf(ev(expr.given), world), nameOf(ev(expr.accepted), world));
 		case 'random-item': {
 			const list = toList(ev(expr.of));
 			if (list.length === 0) return null;

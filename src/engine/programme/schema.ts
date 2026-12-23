@@ -1,9 +1,12 @@
 import { z } from 'zod';
 import type { AdminWidget } from '../game/admin';
 import type { InfoWidget } from '../game/query';
+import { EMPTY_GUIDE, GuideSchema, SettingsSchema } from '../game/settings';
 import { DataKeySchema } from '../game/state';
+import { TablesSchema } from '../game/tables';
 import { TagNameSchema, TagPatternSchema, type TagDefinition } from '../game/tags';
 import { RulesSchema } from '../script/schema';
+import { WidgetDefsSchema } from '../widget/schema';
 
 /**
  * A programme: a game prepared in advance (docs/design.md, "Programmes").
@@ -13,7 +16,7 @@ import { RulesSchema } from '../script/schema';
  * and shared, so they're validated here before anything uses them.
  */
 
-export const PROGRAMME_SCHEMA_VERSION = 1;
+export const PROGRAMME_SCHEMA_VERSION = 2;
 
 const MAX_TAGS = 200;
 
@@ -45,7 +48,7 @@ export const InfoWidgetSchema: z.ZodType<InfoWidget> = z.object({
 	query: QuerySchema,
 });
 
-export const AdminWidgetSchema: z.ZodType<AdminWidget> = z.object({
+const CardsSchema = z.object({
 	kind: z.literal('cards'),
 	id: DataKeySchema,
 	title: z.string().min(1).max(80),
@@ -64,6 +67,11 @@ export const AdminWidgetSchema: z.ZodType<AdminWidget> = z.object({
 		)
 		.max(8),
 });
+
+export const AdminWidgetSchema: z.ZodType<AdminWidget> = z.discriminatedUnion('kind', [
+	CardsSchema,
+	z.object({ kind: z.literal('controls'), id: DataKeySchema, widget: DataKeySchema }),
+]);
 
 const TagDefinitionSchema: z.ZodType<TagDefinition> = z.object({
 	visibility: z.enum(['everyone', 'holders', 'self', 'host']),
@@ -97,9 +105,33 @@ export const ProgrammeSchema = z.object({
 	layout: z.array(InfoWidgetSchema).max(12),
 	admin: z.array(AdminWidgetSchema).max(12),
 	rules: RulesSchema,
+	tables: TablesSchema,
+	widgets: WidgetDefsSchema,
+	/** The widget shared screens show, by id; null to mirror what everyone is shown. */
+	screen: DataKeySchema.nullable(),
+	settings: SettingsSchema,
+	guide: GuideSchema,
 });
 
 export type Programme = z.infer<typeof ProgrammeSchema>;
+
+/** Bring an older programme up to the current version, one version at a time. */
+function migrate(raw: unknown, version: number): unknown {
+	let programme = raw as Record<string, unknown>;
+	if (version < 2) {
+		// v2 added tables, custom widgets, shared screens, settings and guides.
+		programme = {
+			...programme,
+			schemaVersion: 2,
+			tables: [],
+			widgets: [],
+			screen: null,
+			settings: [],
+			guide: EMPTY_GUIDE,
+		};
+	}
+	return programme;
+}
 
 /**
  * Read a programme saved by any version of the app: migrate it to the
@@ -116,8 +148,7 @@ export function parseProgramme(
 	if (version > PROGRAMME_SCHEMA_VERSION) {
 		return { ok: false, error: 'That programme was made by a newer version of Game Train.' };
 	}
-	// Migrations from older versions go here, oldest first, when there are any.
-	const parsed = ProgrammeSchema.safeParse(raw);
+	const parsed = ProgrammeSchema.safeParse(migrate(raw, version));
 	if (parsed.success) return { ok: true, programme: parsed.data };
 	const issue = parsed.error.issues[0];
 	return {

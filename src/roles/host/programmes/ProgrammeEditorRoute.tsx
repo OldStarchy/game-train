@@ -13,6 +13,11 @@ import {
 import { errorMessage } from '../../shared/messages';
 import { RequireHost } from '../HostRoute';
 import { InspectorPanel } from '../InspectorPanel';
+import { ProgrammeControls } from '../ProgrammeControls';
+import { SharedScreenPreview } from '../SharedScreenPanel';
+import { WidgetsPanel } from '../widgets/WidgetsPanel';
+import { ContentPanel } from './ContentPanel';
+import { GuidePanel, SettingsPanel } from './GuidePanel';
 import { ManualPanel } from '../ManualPanel';
 import { RuleButtons, RulesPanel } from '../rules/RulesPanel';
 import { TagsPanel } from '../TagsPanel';
@@ -82,6 +87,7 @@ const PROGRAMME_ACTIONS: ReadonlySet<GameAction['type']> = new Set([
 	'define-tag',
 	'make-teams',
 	'set-private',
+	'edit-programme',
 ]);
 
 function changesProgramme(action: GameAction): boolean {
@@ -232,6 +238,10 @@ function ProgrammeEditor({ id, programme }: { id: string; programme: Programme }
 							Start rehearsing
 						</button>
 					</Panel>
+					<GuidePanel state={setup.state} dispatch={setup.dispatch} />
+					<SettingsPanel state={setup.state} dispatch={setup.dispatch} />
+					<ContentPanel state={setup.state} dispatch={setup.dispatch} />
+					<WidgetsPanel state={setup.state} dispatch={setup.dispatch} players={[]} />
 					<TagsPanel state={setup.state} dispatch={setup.dispatch} players={[]} />
 					<RulesPanel state={setup.state} dispatch={setup.dispatch} />
 					<InspectorPanel state={setup.state} dispatch={setup.dispatch} players={[]} />
@@ -289,18 +299,23 @@ function Rehearsal({
 				}
 			>
 				<p className="muted small">
-					Rule and tag changes are kept in the programme. Everything else here is thrown away when
-					you stop.
+					Rule, widget and tag changes are kept in the programme. Everything else here is thrown
+					away when you stop.
 				</p>
 				<PretendCounter count={count} min={1} onChange={setCount} />
 			</Panel>
 
+			<ProgrammeControls state={game.state} dispatch={act} />
+			<Panel title="Shared screen" collapsible defaultOpen={base.screen !== null}>
+				<SharedScreenPreview state={game.state} players={players} />
+			</Panel>
 			<PretendPhones pretend={players} players={players} state={game.state} dispatch={dispatch} />
 
 			<RuleButtons state={game.state} dispatch={act} />
 			<ManualPanel state={game.state} dispatch={act} players={players} drafts={new Map()} />
 			<TagsPanel state={game.state} dispatch={act} players={players} />
 			<RulesPanel state={game.state} dispatch={act} />
+			<WidgetsPanel state={game.state} dispatch={act} players={players} />
 			<InspectorPanel state={game.state} dispatch={act} players={players} />
 		</div>
 	);

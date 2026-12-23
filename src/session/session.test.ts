@@ -8,7 +8,12 @@ const HOST = '00000000-0000-4000-8000-0000000000aa';
 const ALICE = '00000000-0000-4000-8000-0000000000a1';
 const BOB = '00000000-0000-4000-8000-0000000000b0';
 
-const member = (userId: string, name: string): Member => ({ userId, name, avatar: null });
+const member = (userId: string, name: string): Member => ({
+	userId,
+	name,
+	avatar: null,
+	role: 'player',
+});
 
 /** Device clocks run 1000 ms behind the host's. */
 const DEVICE_SKEW = -1000;

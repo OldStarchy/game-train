@@ -1,5 +1,12 @@
 import { createClient } from '@supabase/supabase-js';
-import { devices, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import {
+	devices,
+	expect,
+	type Browser,
+	type BrowserContext,
+	type BrowserContextOptions,
+	type Page,
+} from '@playwright/test';
 
 /**
  * The people at a game night, each in their own browser context (separate
@@ -18,6 +25,7 @@ const BASE_URL = 'http://localhost:4173/game-train/';
 export class GameNight {
 	private readonly contexts: BrowserContext[] = [];
 	private hostPage: Page | undefined;
+	private tvPage: Page | undefined;
 	private readonly playerPages = new Map<string, Page>();
 	code = '';
 
@@ -26,6 +34,16 @@ export class GameNight {
 	get host(): Page {
 		if (!this.hostPage) throw new Error('No host yet');
 		return this.hostPage;
+	}
+
+	get tv(): Page {
+		if (!this.tvPage) throw new Error('No TV yet');
+		return this.tvPage;
+	}
+
+	async openTv(): Promise<Page> {
+		this.tvPage = await this.newPage('tv', undefined, { viewport: { width: 1280, height: 720 } });
+		return this.tvPage;
 	}
 
 	player(name: string): Page {
@@ -64,8 +82,12 @@ export class GameNight {
 		await Promise.all(this.contexts.map((c) => c.close()));
 	}
 
-	private async newPage(label: string, init?: (page: Page) => Promise<void>): Promise<Page> {
-		const context = await this.browser.newContext({ ...devices['Pixel 7'], baseURL: BASE_URL });
+	private async newPage(
+		label: string,
+		init?: (page: Page) => Promise<void>,
+		device: BrowserContextOptions = devices['Pixel 7'],
+	): Promise<Page> {
+		const context = await this.browser.newContext({ ...device, baseURL: BASE_URL });
 		this.contexts.push(context);
 		const page = await context.newPage();
 		// Surfaced in the test output, which helps when a run fails in CI.

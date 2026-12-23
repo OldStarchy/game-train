@@ -292,6 +292,22 @@ function WidgetEditor({
 					/>
 				</>
 			)}
+			{widget.kind === 'number-input' && (
+				<>
+					{text('prompt', 'Question', widget.prompt)}
+					{optionalText('unit', 'Unit', widget.unit)}
+				</>
+			)}
+			{widget.kind === 'custom' && (
+				<FieldEditor
+					field={{ name: 'widget', label: 'Widget', kind: 'string', role: 'widget' }}
+					owner={owner}
+					value={widget.widget}
+					onChange={(v) => {
+						onChange({ ...widget, widget: String(v) });
+					}}
+				/>
+			)}
 			{widget.kind === 'flash' && (
 				<select
 					aria-label={`${owner}: Colour`}

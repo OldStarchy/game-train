@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
 	gameViewFor,
+	screenViewFor,
 	initialGameState,
 	migrateSavedGame,
 	playerMatches,
@@ -56,6 +57,7 @@ function save(roomId: string, state: GameState): void {
 }
 
 const NO_ONE: readonly GamePlayer[] = [];
+const NO_SCREENS: readonly string[] = [];
 
 /** Set up a new room's game before its page opens (from a programme). */
 export function seedRoomGame(roomId: string, state: GameState): void {
@@ -74,6 +76,8 @@ export function useGame(
 	members: readonly GamePlayer[],
 	/** Pretend players: in the game, but only on this device. */
 	pretend: readonly GamePlayer[] = NO_ONE,
+	/** Shared screens, by user id: sent the screen view, but not in the game. */
+	screens: readonly string[] = NO_SCREENS,
 ) {
 	const { state, dispatch } = useGameEngine(() => load(roomId) ?? initialGameState());
 
@@ -129,10 +133,19 @@ export function useGame(
 			sent.current.set(id, key);
 			session.setView(id, view);
 		}
-		for (const id of sent.current.keys()) {
-			if (!members.some((p) => p.userId === id)) sent.current.delete(id);
+		if (screens.length > 0) {
+			const view = screenViewFor(ctx);
+			const key = JSON.stringify(view);
+			for (const id of screens) {
+				if (sent.current.get(id) === key) continue;
+				sent.current.set(id, key);
+				session.setView(id, view);
+			}
 		}
-	}, [store, state, players, members, pages]);
+		for (const id of sent.current.keys()) {
+			if (!members.some((p) => p.userId === id) && !screens.includes(id)) sent.current.delete(id);
+		}
+	}, [store, state, players, members, screens, pages]);
 
 	// Broadcast scores when they change.
 	const sentScores = useRef('');

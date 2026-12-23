@@ -115,10 +115,14 @@ export function definitionFor(
 	return scope === null ? undefined : defs[`${scope}::*`];
 }
 
-/** Who is looking: the host device (sees everything) or a player. */
-export type Viewer = { kind: 'host' } | { kind: 'player'; id: UserId };
+/**
+ * Who is looking: the host device (sees everything), a player, or a shared
+ * screen the whole room can see (so only what everyone may know).
+ */
+export type Viewer = { kind: 'host' } | { kind: 'player'; id: UserId } | { kind: 'screen' };
 
 export const HOST_VIEWER: Viewer = { kind: 'host' };
+export const SCREEN_VIEWER: Viewer = { kind: 'screen' };
 
 /**
  * Whether `viewer` may know that `subject` holds `tag`. Undefined tags are
@@ -139,7 +143,7 @@ export function canSeeHolding(
 		case 'holders':
 			return viewerTags.has(tag);
 		case 'self':
-			return viewer.id === subject;
+			return viewer.kind === 'player' && viewer.id === subject;
 		case 'host':
 			return false;
 	}

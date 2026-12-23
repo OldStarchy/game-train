@@ -394,6 +394,7 @@ textarea {
 
 .widget {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	align-content: center;
 	justify-items: stretch;
 	gap: 1.25rem;
@@ -1401,4 +1402,427 @@ textarea.json {
 		padding: 0.6rem;
 		border-radius: 1rem;
 	}
+}
+
+/* Custom widgets. Sizes come from --cw, so the same widget suits a phone and a TV. */
+
+.cw,
+.tv-stage {
+	--cw: 1rem;
+}
+
+.cw,
+.cw-column {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	align-content: start;
+	gap: calc(var(--cw) * 0.75);
+}
+
+.cw-row {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: calc(var(--cw) * 0.75);
+}
+
+.cw-row > * {
+	flex: 1 1 0;
+	min-width: min-content;
+}
+
+.cw-row > .cw-text {
+	flex: 0 1 auto;
+}
+
+.cw-grid {
+	display: grid;
+	gap: calc(var(--cw) * 0.5);
+}
+
+.cw-box {
+	border-radius: calc(var(--cw) * 0.75);
+	padding: calc(var(--cw) * 0.6);
+}
+
+.cw-text {
+	text-align: center;
+	white-space: pre-wrap;
+	overflow-wrap: break-word;
+	line-height: 1.2;
+	font-size: var(--cw);
+}
+
+.cw-small {
+	font-size: calc(var(--cw) * 0.9);
+}
+
+.cw-large {
+	font-size: calc(var(--cw) * 1.35);
+	font-weight: 600;
+}
+
+.cw-huge {
+	font-size: calc(var(--cw) * 2);
+	font-weight: 700;
+}
+
+.widget .cw-button,
+.cw-button {
+	min-height: 2.75rem;
+	padding: 0.5rem;
+	font-size: calc(var(--cw) * 1.1);
+	background: var(--surface-2);
+	color: var(--fg);
+	border: 1px solid var(--border);
+	overflow-wrap: anywhere;
+}
+
+.cw-button:disabled {
+	opacity: 0.3;
+}
+
+/* Many columns on a phone: smaller headings, tighter cells. */
+.cw-grid.dense .cw-text {
+	font-size: calc(var(--cw) * 0.85);
+}
+
+.cw-field {
+	display: flex;
+	align-items: end;
+	gap: var(--gap-sm);
+}
+
+.cw-field label {
+	flex: 1;
+	min-width: 0;
+}
+
+.cw-bar {
+	height: calc(var(--cw) * 0.6);
+	border-radius: 999px;
+	background: var(--surface-2);
+	overflow: hidden;
+}
+
+.cw-bar > span {
+	display: block;
+	height: 100%;
+	background: var(--accent);
+	transition: width 0.3s;
+}
+
+/* Boxes and buttons in a colour carry their own readable text colour. */
+.tint-red,
+.widget .tint-red {
+	background: #c42336;
+	color: #fff;
+	border-color: transparent;
+}
+.tint-orange,
+.widget .tint-orange {
+	background: #ff8a1f;
+	color: #14121a;
+	border-color: transparent;
+}
+.tint-yellow,
+.widget .tint-yellow {
+	background: #ffd60a;
+	color: #14121a;
+	border-color: transparent;
+}
+.tint-green,
+.widget .tint-green {
+	background: #15803d;
+	color: #fff;
+	border-color: transparent;
+}
+.tint-blue,
+.widget .tint-blue {
+	background: #1d4ed8;
+	color: #fff;
+	border-color: transparent;
+}
+.tint-purple,
+.widget .tint-purple {
+	background: #7c3aed;
+	color: #fff;
+	border-color: transparent;
+}
+.tint-pink,
+.widget .tint-pink {
+	background: #ff8ccb;
+	color: #14121a;
+	border-color: transparent;
+}
+.tint-white,
+.widget .tint-white {
+	background: #fff;
+	color: #14121a;
+	border-color: transparent;
+}
+
+.ink-muted {
+	color: var(--muted);
+}
+.ink-red {
+	color: #ff7a87;
+}
+.ink-orange {
+	color: #ffa04d;
+}
+.ink-yellow {
+	color: #ffd60a;
+}
+.ink-green {
+	color: #4cd97b;
+}
+.ink-blue {
+	color: #7fb0ff;
+}
+.ink-purple {
+	color: #c4a1ff;
+}
+.ink-pink {
+	color: #ff8ccb;
+}
+.ink-white {
+	color: #fff;
+}
+
+.widget-custom {
+	max-width: 40rem;
+}
+
+.number-answer {
+	display: flex;
+	align-items: center;
+	gap: var(--gap-sm);
+}
+
+.number-answer input {
+	flex: 1;
+	min-width: 0;
+	text-align: center;
+}
+
+.host-controls .cw-button {
+	min-height: 3rem;
+}
+
+/* Shared screens. Everything is relative to the screen's own size, so a small
+   preview looks like the real thing. */
+
+.tv-page {
+	height: 100dvh;
+	overflow: hidden;
+}
+
+.tv {
+	container-type: size;
+	width: 100%;
+	height: 100%;
+}
+
+.tv-stage {
+	--fit: 1;
+	--cw: calc(min(2.4cqw, 4.2cqh) * var(--fit));
+	position: relative;
+	height: 100%;
+	padding: calc(var(--cw) * 1.2);
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	grid-template-rows: minmax(min-content, 1fr) auto;
+	gap: var(--cw) calc(var(--cw) * 1.5);
+	font-size: var(--cw);
+}
+
+.tv-main {
+	display: grid;
+	grid-column: 1;
+	grid-template-columns: minmax(0, 1fr);
+	align-content: center;
+	gap: var(--cw);
+}
+
+.tv .cw {
+	--cw: inherit;
+	gap: calc(var(--cw) * 1.2);
+}
+
+.tv .cw-grid.dense .cw-text {
+	font-size: calc(var(--cw) * 1.1);
+}
+
+.tv .cw-huge {
+	font-size: calc(var(--cw) * 2.4);
+}
+
+.tv-stage:not(:has(.tv-info)) .tv-main {
+	grid-column: 1 / -1;
+}
+
+.tv-info {
+	grid-column: 2;
+	align-self: center;
+	display: grid;
+	gap: var(--cw);
+	max-width: 32cqw;
+}
+
+.tv-lobby {
+	justify-items: center;
+}
+
+.tv-lobby .qr {
+	width: min(40cqh, 40cqw);
+	height: auto;
+}
+
+.tv-players,
+.tv-options {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: var(--cw);
+}
+
+.tv-options {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.tv-options li {
+	background: var(--surface-2);
+	border-radius: calc(var(--cw) * 0.75);
+	padding: var(--cw);
+}
+
+.tv-flash {
+	position: absolute;
+	inset: 0;
+	display: grid;
+	place-items: center;
+	color: rgb(0 0 0 / 0.8);
+}
+
+.tv-code {
+	grid-column: 1 / -1;
+	text-align: right;
+	color: var(--muted);
+	font-size: calc(var(--cw) * 0.8);
+}
+
+.tv-ended {
+	height: 100dvh;
+	display: grid;
+	place-items: center;
+	font-size: 3vw;
+	text-align: center;
+}
+
+.tv-preview {
+	aspect-ratio: 16 / 9;
+	border: 2px solid var(--border);
+	border-radius: 0.5rem;
+	background: var(--bg);
+	overflow: hidden;
+}
+
+/* Editing content and widgets */
+
+.element :is(input, select, textarea),
+.table-cells textarea {
+	min-width: 0;
+	max-width: 100%;
+}
+
+.element label,
+.panel .row > label {
+	min-width: 0;
+}
+
+.guide {
+	display: grid;
+	gap: var(--gap-sm);
+}
+
+.table-rows {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+}
+
+.table-rows > li {
+	border-bottom: 1px solid var(--border);
+}
+
+.table-row {
+	width: 100%;
+	background: none;
+	color: var(--fg);
+	border: none;
+	border-radius: 0;
+	padding: 0.6rem 0.25rem;
+	text-align: left;
+	font-weight: 400;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.table-cells {
+	padding: 0 0.25rem 1rem;
+}
+
+.table-cells label,
+.panel label:has(> input:not([type='checkbox']), > select, > textarea) {
+	display: grid;
+	gap: 0.25rem;
+}
+
+.table-cells textarea {
+	field-sizing: content;
+	min-height: 2.75rem;
+}
+
+.widget-uses {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--gap-sm) var(--gap);
+}
+
+.widget-preview {
+	border: 1px dashed var(--border);
+	border-radius: var(--radius);
+	padding: 0.75rem;
+	overflow: hidden;
+}
+
+.element {
+	border-left: 2px solid var(--border);
+	padding-left: 0.6rem;
+	min-width: 0;
+}
+
+.element > summary {
+	padding: 0.4rem 0;
+	cursor: pointer;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.element-kind {
+	font-weight: 600;
+}
+
+/* Deep nesting scrolls inside the editor rather than widening the page. */
+.panel .block:not(.block .block) {
+	overflow-x: auto;
 }

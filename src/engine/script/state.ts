@@ -1,5 +1,4 @@
 import type { UserId } from '../../protocol/topics';
-import type { DataValue } from '../game/state';
 import type { Value } from './evaluate';
 import type { Expr, Rule } from './schema';
 
@@ -24,7 +23,7 @@ export interface Thread {
 	/** The rule that started it. */
 	rule: string;
 	eventPlayer: UserId | null;
-	eventValue: DataValue;
+	eventValue: Value;
 	items: Readonly<Record<string, Value>>;
 	stack: readonly Frame[];
 	/** Set while waiting: the host-clock time to resume. */

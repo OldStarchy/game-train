@@ -630,6 +630,74 @@ inspector, with the rule's name.
 **Deferred:** whether audiences (e.g. a Twitch chat) can be "in on" secret
 tags. It's a per-game choice, decided when audience views are built.
 
+### Content tables
+
+Game data holds single values. Content (questions, clues, word lists) is in
+**tables** in the programme: columns with keys, rows with ids. A row is a
+subject, like a player or tag, so everything that works on subjects works on
+rows: `get` reads a cell, `rows` lists them, loops and filters go over them,
+and rules can keep data on them ("asked"). Such data hides the cell with the
+same key while the game runs; it never changes the table, and it's gone when
+the game is.
+
+Answers typed by players are compared with `is-answer`, which ignores case,
+punctuation, accents and a leading article, and accepts alternatives
+separated by `|`.
+
+### Custom widgets
+
+A programme can define its own widgets (`engine/widget`): a tree of elements
+(text, button, input, bar, box, grid, "repeat for each", "only if") whose
+text, lists and conditions are the same expressions rules use. "Event player"
+in one means whoever is looking.
+
+- **The host evaluates them, per viewer.** A device is sent the result: text,
+  boxes and controls, no expressions. So a widget can depend on anything in
+  the game, and a device only learns what its own copy says. What a programme
+  chooses to show is its author's responsibility: unlike info widgets,
+  expressions can read secret tags and private keys.
+- **Controls** have a name. Using one fires the "custom button or input is
+  used" event with that name and the control's value; rules do the rest.
+  Devices send only the control's id. The host evaluates the widget again to
+  find what that control is for that player now, so a stale or made-up press
+  does nothing, and a disabled button can't be pressed.
+- **Evaluation is repeatable and bounded**: random expressions always give
+  their first value (choose at random in a rule and store it), and an
+  evaluation has a budget of expressions and elements.
+
+One mechanism serves three places: prompts on players' phones ("show" in a
+rule, or the Widget tab in manual mode), the shared screen, and the host's
+own controls (an admin widget of kind `controls`). A host using a control is
+an undoable step, like pressing a rule's button.
+
+The game reads these widgets' state from game data, so a "round type" such as
+the category board needs no engine code: it's a table, two widgets and a few
+rules (`engine/programme/builtin`).
+
+### Shared screens
+
+A TV or laptop everyone can see. It joins with the code like a player but
+with the `screen` role: it isn't in the roster, scores, teams or counts. The
+host can also turn any joined device into one, or back. `#/screen/CODE` signs
+in separately from the rest of the site, so a second window in the host's
+own browser works.
+
+A screen shows, in order: the newest prompt aimed at "the shared screen"; the
+widget the programme names as its `screen`; otherwise whatever everyone is
+being asked, so the room can read along, beside the standing info widgets. As
+a viewer it's told only what everyone may know. Text shrinks to fit, since
+nobody can scroll a TV.
+
+A game never requires one: programmes that rely on it say so in their guide,
+and the host's page previews it.
+
+### Guides and settings
+
+A programme carries two plain-text guides: one for the host, shown on the
+room page, and one for players, shown on their phones while they wait. Its
+**settings** describe game data keys a host may adjust (label, hint, type) and
+are shown as a form; rules and widgets read the values as ordinary game data.
+
 ## AI-assisted authoring
 
 An in-app assistant (Claude) helps hosts build programmes and custom screens.
@@ -640,18 +708,12 @@ programme's own Zod schemas exported as JSON Schema, and it produces
 validation as a hand-made edit, then the host previews the diff and accepts or
 rejects it. The assistant can't produce a programme the engine can't run.
 
-**Custom widgets and screens**, in two tiers:
-
-1. **Declarative layouts.** A constrained component tree (stack, grid, text,
-   image, scoreboard, timer, player list, …) with bindings into the device's
-   view data, e.g. `{ "type": "text", "bind": "round.title" }`. Safe, portable
-   and shareable; covers most custom audience screens. Built first.
-2. **Sandboxed code**, as an escape hatch. Generated HTML/JS runs in an
-   `<iframe sandbox="allow-scripts">` without `allow-same-origin`, so it has no
-   access to the app's storage, cookies or Supabase session. A `postMessage`
-   bridge gives it only that device's view and passes back inputs, validated
-   with the same schemas as network input. This is what keeps a shared
-   programme from doing anything on another person's device except draw.
+**Custom widgets.** The assistant writes them as the element trees described
+in "Custom widgets" above: data, validated like the rest of a programme. If
+that ever proves too limiting, the escape hatch is generated HTML/JS in an
+`<iframe sandbox="allow-scripts">` without `allow-same-origin`, given only
+that device's view over a `postMessage` bridge. Not planned until a game
+needs it.
 
 **Connecting to Claude.** The static site can't hold an API key, so:
 
@@ -686,6 +748,7 @@ which is used.
   Reconnects automatically and restores its seat (identity is the anonymous
   user id, so rejoining just works).
 - **Screen:** optional big display (TV, laptop, OBS browser source for Twitch).
+  See "Shared screens".
 - **Audience:** spectator view, optionally with voting.
 - **Moderator:** later, for formats that need a second trusted person.
 
@@ -839,3 +902,7 @@ The authoritative list is `layers` in `eslint.config.js`.
 | 2026-12-23 | Games are scripted with Workshop-style rules (event, conditions, actions) built in a slot-by-slot editor; variables are game data; waits suspend saved threads; assignment procedures and the schedule become rule actions and host-button rules. |
 | 2026-12-23 | Programmes are saved in Supabase, private to their owner, created only by allow-listed hosts. They're prepared without players: the editor rehearses a game locally with pretend players. Game panels also show in a room before anyone joins.    |
 | 2026-12-24 | User stories (tinkerer, host, player, Joe Schmo, LLM assistant) are kept in user-stories.md with their status; they set the order of work after milestone 4.                                                                                      |
+| 2026-12-24 | Content lives in programme tables whose rows are subjects, so existing expressions, loops and data work on them. Programme schema v2, saved state v5.                                                                                             |
+| 2026-12-24 | Custom widgets are element trees using the rules' expressions, evaluated on the host per viewer; controls fire a rule event. One mechanism for phones, shared screens and host controls. Protocol v6.                                             |
+| 2026-12-24 | Built-in games are programmes (data) made only with what the editor offers, not round types in code. This replaces the planned round templates.                                                                                                   |
+| 2026-12-24 | Shared screens join like players but have the `screen` role rather than a tag, so they're never counted, scored or put in teams. They sign in separately so the host's browser can run one.                                                       |

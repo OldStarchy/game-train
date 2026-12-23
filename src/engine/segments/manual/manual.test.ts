@@ -44,7 +44,8 @@ const buzz = (from: string, at: number, receivedAt: number) =>
 /** Selector targeting is resolved by the game; these tests use 'all' and lists. */
 const noSelectors = () => false;
 
-const view = (state: ManualState, userId: string) => manualPromptBlock(state, userId, noSelectors);
+const view = (state: ManualState, userId: string) =>
+	manualPromptBlock(state, userId, noSelectors, () => ({ kind: 'custom', children: [] }));
 
 const buzzerState = (state: ManualState, userId: string) => {
 	const block = view(state, userId);

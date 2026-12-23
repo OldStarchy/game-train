@@ -1,45 +1,32 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect } from 'react';
 import { useNavigate } from '@tanstack/react-router';
+import type { JoinCode } from '../../protocol/role';
 import { leaveRoom } from '../../backend/rooms';
-import { monotonicNow } from '../../lib/clock';
-import { DeviceSession, type DeviceSnapshot } from '../../session/deviceSession';
-import { SessionStore } from '../../session/sessionStore';
 import { useServices } from '../../app/services';
 import { useWakeLock } from '../../app/hooks/useWakeLock';
 import { InfoBlockView } from '../../widgets/InfoBlockView';
 import { WidgetView } from '../../widgets/WidgetView';
+import { Panel } from '../shared/Panel';
 import { Roster } from '../shared/Roster';
 import { ConnectionBanner } from '../shared/messages';
-
-const IDLE: DeviceSnapshot = {
-	link: 'connecting',
-	room: undefined,
-	roster: [],
-	view: undefined,
-	kicked: undefined,
-	clock: undefined,
-	scores: new Map(),
-};
+import { GuideText } from '../shared/GuideText';
+import { SharedScreen } from '../shared/SharedScreen';
+import { useDeviceSession } from '../shared/useDeviceSession';
 
 export function PlayerLobby({
+	code,
 	roomId,
 	userId,
 	onRemoved,
 }: {
+	code: JoinCode;
 	roomId: string;
 	userId: string;
 	onRemoved: (banned: boolean) => void;
 }) {
-	const { client, transport } = useServices();
+	const { client } = useServices();
 	const navigate = useNavigate();
-	const [store] = useState(
-		() =>
-			new SessionStore(
-				() => new DeviceSession(transport.device(roomId, userId), { now: monotonicNow }),
-				IDLE,
-			),
-	);
-	const snap = useSyncExternalStore(store.subscribe, store.getSnapshot);
+	const { store, snap } = useDeviceSession(roomId, userId);
 	const wakeLock = useWakeLock(snap.link === 'connected');
 
 	useEffect(() => {
@@ -56,6 +43,7 @@ export function PlayerLobby({
 	const view = snap.view;
 	const blocks = !ended && view?.screen === 'layout' ? view.blocks : [];
 	const infoBlocks = blocks.flatMap((b) => (b.kind === 'info' ? [b] : []));
+	const guide = blocks.find((b) => b.kind === 'guide');
 	const prompt = blocks.find((b) => b.kind === 'prompt');
 	const infoCards = infoBlocks.length > 0 && (
 		<div className="info-cards">
@@ -72,6 +60,16 @@ export function PlayerLobby({
 			))}
 		</div>
 	);
+
+	// The host made this device a shared screen.
+	if (!ended && view?.screen === 'shared') {
+		return (
+			<main className="tv-page">
+				<ConnectionBanner state={snap.link} />
+				<SharedScreen view={view} code={code} players={snap.roster} />
+			</main>
+		);
+	}
 
 	// While the host is asking something, it takes over the screen, under the
 	// standing info cards.
@@ -107,6 +105,11 @@ export function PlayerLobby({
 					: ((view?.screen === 'lobby' ? view.message : undefined) ??
 						'Waiting for the host to start…')}
 			</p>
+			{guide && !ended && (
+				<Panel title="How to play" collapsible defaultOpen>
+					<GuideText text={guide.text} />
+				</Panel>
+			)}
 			<section className="stack">
 				<h2>Players</h2>
 				<Roster players={snap.roster} highlight={userId} scores={snap.scores} />

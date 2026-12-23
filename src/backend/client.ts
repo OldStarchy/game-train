@@ -18,7 +18,8 @@ export function configFromEnv(
 	return { url, anonKey };
 }
 
-export function createBackendClient(config: BackendConfig): Client {
+/** `identity` keeps a separate sign-in in the same browser, under that name. */
+export function createBackendClient(config: BackendConfig, identity?: string): Client {
 	return createClient<Database>(config.url, config.anonKey, {
 		auth: {
 			// PKCE puts the sign-in result in the query string (`?code=`), which
@@ -27,7 +28,9 @@ export function createBackendClient(config: BackendConfig): Client {
 			flowType: 'pkce',
 			persistSession: true,
 			autoRefreshToken: true,
-			detectSessionInUrl: true,
+			// Sign-in redirects belong to the main identity.
+			detectSessionInUrl: identity === undefined,
+			...(identity !== undefined && { storageKey: `game-train:auth:${identity}` }),
 		},
 	});
 }

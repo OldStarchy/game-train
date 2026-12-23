@@ -21,11 +21,20 @@ export interface Scope {
 	/** Names of the `for each` items around this point. */
 	items: readonly string[];
 	rules: readonly { id: string; name: string }[];
+	tables: readonly { id: string; name: string }[];
+	widgets: readonly { id: string; name: string }[];
 	keys: readonly string[];
 	tags: readonly string[];
 }
 
-export const ScopeContext = createContext<Scope>({ items: [], rules: [], keys: [], tags: [] });
+export const ScopeContext = createContext<Scope>({
+	items: [],
+	rules: [],
+	tables: [],
+	widgets: [],
+	keys: [],
+	tags: [],
+});
 
 type Obj = Readonly<Record<string, unknown>>;
 
@@ -70,6 +79,9 @@ export function ExprEditor({
 	onChange: (expr: Expr) => void;
 }) {
 	const info = EXPRS[value.op];
+	const scope = useContext(ScopeContext);
+	// What a filter calls each item is only in scope in its condition.
+	const inner = value.op === 'filter' ? { ...scope, items: [...scope.items, value.as] } : undefined;
 	const nested = info.fields.some((f) => f.kind === 'expr' || f.kind === 'exprs');
 	return (
 		<span className={nested ? 'expr nested' : 'expr'}>
@@ -92,15 +104,19 @@ export function ExprEditor({
 				))}
 			</select>
 			{info.fields.map((field) => (
-				<FieldEditor
+				<ScopeContext.Provider
 					key={field.name}
-					field={field}
-					owner={label}
-					value={asObj(value)[field.name]}
-					onChange={(v) => {
-						onChange(setField(value, field.name, v));
-					}}
-				/>
+					value={inner && field.name === 'where' ? inner : scope}
+				>
+					<FieldEditor
+						field={field}
+						owner={label}
+						value={asObj(value)[field.name]}
+						onChange={(v) => {
+							onChange(setField(value, field.name, v));
+						}}
+					/>
+				</ScopeContext.Provider>
 			))}
 		</span>
 	);
@@ -290,7 +306,8 @@ function StringInput({
 }) {
 	const scope = useContext(ScopeContext);
 	const listId = useId();
-	if (role === 'rule') {
+	if (role === 'rule' || role === 'table' || role === 'widget') {
+		const choices = role === 'rule' ? scope.rules : role === 'table' ? scope.tables : scope.widgets;
 		return (
 			<select
 				aria-label={label}
@@ -299,8 +316,11 @@ function StringInput({
 					onChange(e.target.value);
 				}}
 			>
-				<option value="">Choose a rule…</option>
-				{scope.rules.map((r) => (
+				<option value="">Choose a {role}…</option>
+				{value !== '' && !choices.some((c) => c.id === value) && (
+					<option value={value}>{value} (missing)</option>
+				)}
+				{choices.map((r) => (
 					<option key={r.id} value={r.id}>
 						{r.name}
 					</option>

@@ -216,6 +216,8 @@ function compatibleResponses(
 			kept[userId] = { kind: 'text', value: r.value.slice(0, widget.maxLength) };
 		} else if (widget.kind === 'choice' && r.kind === 'choice') {
 			if (r.index < widget.options.length) kept[userId] = r;
+		} else if (widget.kind === 'number-input' && r.kind === 'number') {
+			kept[userId] = r;
 		}
 	}
 	return kept;
@@ -268,6 +270,12 @@ function applyInput(
 				kind: 'text',
 				value: input.value.slice(0, prompt.widget.maxLength),
 			});
+		case 'number':
+			if (prompt.widget.kind !== 'number-input') return { state };
+			return withResponse(state, prompt, action.from, { kind: 'number', value: input.value });
+		case 'control':
+			// Custom widgets' controls mean whatever the game's rules say (see `play.ts`).
+			return { state };
 		case 'choice':
 			if (prompt.widget.kind !== 'choice' || input.index >= prompt.widget.options.length) {
 				return { state };

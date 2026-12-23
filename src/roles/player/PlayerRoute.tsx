@@ -45,7 +45,9 @@ export function PlayerRoute() {
 				</main>
 			);
 		case 'in':
-			return <PlayerLobby roomId={phase.roomId} userId={phase.userId} onRemoved={removed} />;
+			return (
+				<PlayerLobby code={code} roomId={phase.roomId} userId={phase.userId} onRemoved={removed} />
+			);
 		case 'removed':
 			return (
 				<main className="page">

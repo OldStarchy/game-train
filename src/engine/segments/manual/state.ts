@@ -45,10 +45,13 @@ export interface BuzzState {
 	excluded: readonly UserId[];
 }
 
-export type Response = { kind: 'text'; value: string } | { kind: 'choice'; index: number };
+export type Response =
+	| { kind: 'text'; value: string }
+	| { kind: 'number'; value: number }
+	| { kind: 'choice'; index: number };
 
-/** Who a prompt is for: every member, listed players, or a tag selector. */
-export type Targets = 'all' | readonly UserId[] | { selector: string };
+/** Who a prompt is for: every player, listed players, a tag selector, or the shared screens. */
+export type Targets = 'all' | 'screens' | readonly UserId[] | { selector: string };
 
 export interface Prompt {
 	id: number;
@@ -106,6 +109,7 @@ export function isTargeted(
 ): boolean {
 	const { targets } = prompt;
 	if (targets === 'all') return true;
+	if (targets === 'screens') return false;
 	if ('selector' in targets) return matches(userId, targets.selector);
 	return targets.includes(userId);
 }
@@ -129,6 +133,7 @@ export function promptFor(
  * never assumed to cover anything but themselves.
  */
 export function covers(newer: Targets, older: Targets): boolean {
+	if (newer === 'screens' || older === 'screens') return newer === older;
 	if (newer === 'all') return true;
 	if (older === 'all') return false;
 	if ('selector' in newer || 'selector' in older) {

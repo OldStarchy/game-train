@@ -2,6 +2,7 @@ import { MAX_BLOCK_ROWS, type InfoBlock } from '../../protocol/messages';
 import type { UserId } from '../../protocol/topics';
 import { matchesSelector } from './selector';
 import type { DataValue, GameState } from './state';
+import { fromData, nameOf } from '../script/evaluate';
 import { subjectKey } from './state';
 import {
 	canSeeHolding,
@@ -89,6 +90,7 @@ function evaluate(query: Query, viewer: Viewer, ctx: QueryContext): ResultRow[] 
 			const id = v.slice('player:'.length);
 			return ctx.players.find((p) => p.userId === id)?.name ?? v;
 		}
+		if (v.startsWith('row:')) return nameOf(fromData(v, game), game);
 		return v.startsWith('tag:') ? valueOf(v.slice('tag:'.length)) : v;
 	};
 	const withData = (base: Row, subject: string): Row => {

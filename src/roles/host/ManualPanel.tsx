@@ -27,6 +27,8 @@ const KIND_LABELS: Record<WidgetKind, string> = {
 	choice: 'Choice',
 	text: 'Message',
 	flash: 'Colour',
+	'number-input': 'Number',
+	custom: 'Widget',
 };
 
 /** Give points to one or more players as one undoable step. */
@@ -139,6 +141,7 @@ export function ManualPanel({
 			<Composer
 				key={editing?.token ?? 'new'}
 				players={players}
+				widgets={state.widgets}
 				editing={
 					editingSource && editing
 						? { kind: editing.kind, id: editing.id, source: editingSource }
@@ -157,7 +160,7 @@ export function ManualPanel({
 }
 
 function selectorOf(targets: Targets): string | null {
-	return targets !== 'all' && 'selector' in targets ? targets.selector : null;
+	return typeof targets === 'object' && 'selector' in targets ? targets.selector : null;
 }
 
 /** How the panel describes who a prompt is for. */
@@ -167,6 +170,7 @@ function describeTargets(
 	matches: (userId: string, selector: string) => boolean,
 ): string {
 	if (targets === 'all') return 'everyone';
+	if (targets === 'screens') return 'the shared screen';
 	const names = (list: readonly PanelPlayer[]) =>
 		list.length > 0 ? list.map((p) => p.name).join(', ') : 'nobody yet';
 	if ('selector' in targets) {
@@ -330,11 +334,13 @@ function NowShowing({
 	const { widget } = prompt;
 	const targeted = seenBy;
 	const audience =
-		prompt.targets === 'all' && seenBy.length === players.length
-			? 'everyone'
-			: seenBy.length > 0
-				? seenBy.map((p) => p.name).join(', ')
-				: 'nobody (newer prompts cover everyone it was for)';
+		prompt.targets === 'screens'
+			? 'the shared screen'
+			: prompt.targets === 'all' && seenBy.length === players.length
+				? 'everyone'
+				: seenBy.length > 0
+					? seenBy.map((p) => p.name).join(', ')
+					: 'nobody (newer prompts cover everyone it was for)';
 
 	return (
 		<div className="card stack showing">
@@ -353,7 +359,7 @@ function NowShowing({
 				<BuzzResults prompt={prompt} nameOf={nameOf} award={award} dispatch={dispatch} />
 			)}
 
-			{widget.kind === 'text-input' && (
+			{(widget.kind === 'text-input' || widget.kind === 'number-input') && (
 				<ul className="results">
 					{targeted.map((p) => {
 						const r = prompt.responses[p.userId];
@@ -362,7 +368,7 @@ function NowShowing({
 							<li key={p.userId}>
 								<span className="name">{p.name}</span>
 								<span className={r ? 'answer' : 'muted'}>
-									{r?.kind === 'text' ? r.value : 'No answer yet'}
+									{r?.kind === 'text' || r?.kind === 'number' ? r.value : 'No answer yet'}
 									<DraftBadge draft={draft} answered={r !== undefined} locked={prompt.locked} />
 								</span>
 								<button
@@ -411,7 +417,7 @@ function NowShowing({
 			)}
 
 			<div className="actions">
-				{(widget.kind === 'text-input' || widget.kind === 'choice' || widget.kind === 'buzzer') && (
+				{['text-input', 'number-input', 'choice', 'buzzer'].includes(widget.kind) && (
 					<button
 						type="button"
 						className="secondary"
@@ -540,7 +546,10 @@ function describe(widget: WidgetSpec): string {
 		case 'buzzer':
 			return widget.label ? `buzzer: “${widget.label}”` : 'buzzer';
 		case 'text-input':
+		case 'number-input':
 			return `question: “${widget.prompt}”`;
+		case 'custom':
+			return `widget: “${widget.widget}”`;
 		case 'choice':
 			return `choice: “${widget.prompt}”`;
 		case 'text':
@@ -556,7 +565,7 @@ function describe(widget: WidgetSpec): string {
 // Composer
 // ---------------------------------------------------------------------------
 
-type TargetMode = 'all' | 'players' | 'selector';
+type TargetMode = 'all' | 'screens' | 'players' | 'selector';
 
 interface ComposerFields {
 	kind: WidgetKind;
@@ -566,6 +575,8 @@ interface ComposerFields {
 	color: Color;
 	pattern: 'solid' | 'pulse' | 'strobe';
 	maxLength: number;
+	/** For a custom widget: its id. */
+	widget: string;
 	targetMode: TargetMode;
 	chosen: readonly string[];
 	selector: string;
@@ -579,6 +590,7 @@ const BLANK: ComposerFields = {
 	color: 'blue',
 	pattern: 'solid',
 	maxLength: 140,
+	widget: '',
 	targetMode: 'all',
 	chosen: [],
 	selector: '',
@@ -587,7 +599,8 @@ const BLANK: ComposerFields = {
 function targetFieldsFrom(
 	targets: Targets,
 ): Pick<ComposerFields, 'targetMode' | 'chosen' | 'selector'> {
-	if (targets === 'all') return { targetMode: 'all', chosen: [], selector: '' };
+	if (targets === 'all' || targets === 'screens')
+		return { targetMode: targets, chosen: [], selector: '' };
 	if ('selector' in targets)
 		return { targetMode: 'selector', chosen: [], selector: targets.selector };
 	return { targetMode: 'players', chosen: targets, selector: '' };
@@ -597,7 +610,8 @@ function targetFieldsFrom(
 function targetsFrom(f: ComposerFields): { targets: Targets } | { error: string | null } {
 	switch (f.targetMode) {
 		case 'all':
-			return { targets: 'all' };
+		case 'screens':
+			return { targets: f.targetMode };
 		case 'players':
 			return f.chosen.length > 0 ? { targets: f.chosen } : { error: null };
 		case 'selector': {
@@ -639,6 +653,10 @@ function fieldsFrom(prompt: { widget: WidgetSpec; targets: Targets }): ComposerF
 				color: w.color,
 				pattern: w.pattern,
 			};
+		case 'number-input':
+			return { ...BLANK, ...targets, kind: w.kind, prompt: w.prompt, body: w.unit ?? '' };
+		case 'custom':
+			return { ...BLANK, ...targets, kind: w.kind, widget: w.widget };
 		default:
 			return assertNever(w);
 	}
@@ -666,6 +684,12 @@ function buildWidget(f: ComposerFields): WidgetSpec | null {
 				: null;
 		case 'flash':
 			return { kind: f.kind, color: f.color, pattern: f.pattern, ...(label && { label }) };
+		case 'number-input': {
+			const unit = f.body.trim().slice(0, 12);
+			return label ? { kind: f.kind, prompt: label, ...(unit && { unit }) } : null;
+		}
+		case 'custom':
+			return f.widget ? { kind: f.kind, widget: f.widget } : null;
 		default:
 			return assertNever(f.kind);
 	}
@@ -673,6 +697,7 @@ function buildWidget(f: ComposerFields): WidgetSpec | null {
 
 function Composer({
 	players,
+	widgets,
 	editing,
 	drafts,
 	matches,
@@ -681,6 +706,8 @@ function Composer({
 	onStopEditing,
 }: {
 	players: readonly PanelPlayer[];
+	/** The programme's custom widgets. */
+	widgets: GameState['widgets'];
 	/** Set when the host chose to edit a live or staged prompt. */
 	editing: { kind: 'live' | 'staged'; id: number; source: Prompt | StagedPrompt } | null;
 	drafts: ReadonlyMap<string, DraftStatus>;
@@ -706,9 +733,12 @@ function Composer({
 	const resolved = targetsFrom(fields);
 	const targets = 'targets' in resolved ? resolved.targets : null;
 	const selectorMatches =
-		targets && targets !== 'all' && 'selector' in targets
+		typeof targets === 'object' && targets !== null && 'selector' in targets
 			? players.filter((p) => matches(p.userId, targets.selector))
 			: null;
+	const kinds = (Object.keys(KIND_LABELS) as WidgetKind[]).filter(
+		(k) => k !== 'custom' || widgets.length > 0,
+	);
 	const canSend = widget !== null && targets !== null;
 	// Updating keeps answers and drafts, so it's only offered for the same kind of widget.
 	const canUpdate = canSend && editing?.kind === 'live' && editing.source.widget.kind === kind;
@@ -758,6 +788,8 @@ function Composer({
 		choice: 'Question',
 		text: 'Title (optional)',
 		flash: 'Label (optional)',
+		'number-input': 'Question',
+		custom: 'Widget',
 	};
 
 	return (
@@ -776,7 +808,7 @@ function Composer({
 			)}
 
 			<div className="tabs" role="tablist">
-				{(Object.keys(KIND_LABELS) as WidgetKind[]).map((k) => (
+				{kinds.map((k) => (
 					<button
 						key={k}
 						type="button"
@@ -793,14 +825,46 @@ function Composer({
 			</div>
 
 			<label htmlFor="composer-prompt">{promptLabel[kind]}</label>
-			<input
-				id="composer-prompt"
-				value={fields.prompt}
-				maxLength={kind === 'text-input' || kind === 'choice' ? 300 : 80}
-				onChange={(e) => {
-					set({ prompt: e.target.value });
-				}}
-			/>
+			{kind === 'custom' ? (
+				<select
+					id="composer-prompt"
+					value={fields.widget}
+					onChange={(e) => {
+						set({ widget: e.target.value });
+					}}
+				>
+					<option value="">Choose a widget…</option>
+					{widgets.map((w) => (
+						<option key={w.id} value={w.id}>
+							{w.name}
+						</option>
+					))}
+				</select>
+			) : (
+				<input
+					id="composer-prompt"
+					value={fields.prompt}
+					maxLength={kind === 'text' || kind === 'flash' ? 80 : 300}
+					onChange={(e) => {
+						set({ prompt: e.target.value });
+					}}
+				/>
+			)}
+
+			{kind === 'number-input' && (
+				<>
+					<label htmlFor="composer-unit">Unit (optional)</label>
+					<input
+						id="composer-unit"
+						value={fields.body}
+						maxLength={12}
+						placeholder="km"
+						onChange={(e) => {
+							set({ body: e.target.value });
+						}}
+					/>
+				</>
+			)}
 
 			{kind === 'text' && (
 				<>
@@ -873,6 +937,7 @@ function Composer({
 					{(
 						[
 							['all', 'Everyone'],
+							['screens', 'Shared screen'],
 							['players', 'Choose players'],
 							['selector', 'Tags'],
 						] as const

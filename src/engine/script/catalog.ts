@@ -31,7 +31,16 @@ export function fits(slot: SlotType, type: ValueType): boolean {
 
 /** Free-text fields, by what they hold (the editor suggests values for each). */
 export type StringRole =
-	'key' | 'selector' | 'pattern' | 'scope' | 'item' | 'rule' | 'label' | 'text';
+	| 'key'
+	| 'selector'
+	| 'pattern'
+	| 'scope'
+	| 'item'
+	| 'rule'
+	| 'table'
+	| 'widget'
+	| 'label'
+	| 'text';
 
 export type Field =
 	| { name: string; label: string; kind: 'expr'; slot: SlotType }
@@ -110,7 +119,7 @@ export const EXPRS: { [Op in Expr['op']]: ExprInfo } = {
 	'event-value': {
 		label: 'Event value (the answer)',
 		group: 'Event',
-		returns: 'text',
+		returns: 'any',
 		fields: [],
 		make: () => ({ op: 'event-value' }),
 	},
@@ -202,6 +211,90 @@ export const EXPRS: { [Op in Expr['op']]: ExprInfo } = {
 			},
 		],
 		make: () => ({ op: 'top', of: everyone, key: 'score', lowest: false }),
+	},
+	rows: {
+		label: 'Rows of table',
+		group: 'Lists',
+		returns: 'list',
+		fields: [str('table', 'Table', 'table')],
+		make: () => ({ op: 'rows', table: 'questions' }),
+	},
+	filter: {
+		label: 'Only those where',
+		group: 'Lists',
+		returns: 'list',
+		fields: [
+			expr('of', 'List', 'list'),
+			str('as', 'Call each one', 'label'),
+			expr('where', 'Where', 'bool'),
+		],
+		make: () => ({
+			op: 'filter',
+			of: everyone,
+			as: 'it',
+			where: {
+				op: 'compare',
+				fn: '>',
+				a: { op: 'get', of: { op: 'item', name: 'it' }, key: 'score' },
+				b: n(0),
+			},
+		}),
+	},
+	sort: {
+		label: 'Sorted by',
+		group: 'Lists',
+		returns: 'list',
+		fields: [
+			expr('of', 'List', 'list'),
+			str('key', 'By', 'key'),
+			{
+				name: 'lowest',
+				label: 'Order',
+				kind: 'enum',
+				options: [
+					['false', 'highest first'],
+					['true', 'lowest first'],
+				],
+			},
+		],
+		make: () => ({ op: 'sort', of: everyone, key: 'score', lowest: false }),
+	},
+	distinct: {
+		label: 'Different values of',
+		group: 'Lists',
+		returns: 'list',
+		fields: [str('key', 'Key', 'key'), expr('of', 'Across', 'list')],
+		make: () => ({ op: 'distinct', of: { op: 'rows', table: 'questions' }, key: 'category' }),
+	},
+	'item-at': {
+		label: 'Item number',
+		group: 'Lists',
+		returns: 'any',
+		fields: [expr('index', 'Number', 'number'), expr('of', 'Of', 'list')],
+		make: () => ({ op: 'item-at', of: everyone, index: n(1) }),
+	},
+	either: {
+		label: 'If … then … else',
+		group: 'Logic',
+		returns: 'any',
+		fields: [
+			expr('cond', 'If', 'bool'),
+			expr('then', 'Then', 'text'),
+			expr('else', 'Else', 'text'),
+		],
+		make: () => ({
+			op: 'either',
+			cond: { op: 'bool', value: true },
+			then: t('yes'),
+			else: t('no'),
+		}),
+	},
+	'is-answer': {
+		label: 'Answer matches',
+		group: 'Logic',
+		returns: 'bool',
+		fields: [expr('given', 'Given', 'text'), expr('accepted', 'Accepted (a | b)', 'text')],
+		make: () => ({ op: 'is-answer', given: { op: 'event-value' }, accepted: t('Paris') }),
 	},
 	'random-item': {
 		label: 'Random one of',
@@ -404,6 +497,12 @@ export const ACTIONS: { [Do in Action['do']]: ActionInfo } = {
 		fields: [],
 		make: () => ({ do: 'lock-answers' }),
 	},
+	'rearm-buzzers': {
+		label: 'Re-open buzzers',
+		group: 'Screens',
+		fields: [],
+		make: () => ({ do: 'rearm-buzzers' }),
+	},
 	wait: {
 		label: 'Wait',
 		group: 'Flow',
@@ -460,6 +559,10 @@ export const EVENTS: { [On in RuleEvent['on']]: { label: string; make: () => Rul
 	},
 	buzzed: { label: 'A player buzzes in first', make: () => ({ on: 'buzzed' }) },
 	answered: { label: 'A player answers', make: () => ({ on: 'answered' }) },
+	control: {
+		label: 'A custom button or input is used',
+		make: () => ({ on: 'control', name: 'go' }),
+	},
 	joined: { label: 'A player joins', make: () => ({ on: 'joined' }) },
 	left: { label: 'A player leaves', make: () => ({ on: 'left' }) },
 	subroutine: { label: 'Only when another rule runs it', make: () => ({ on: 'subroutine' }) },
@@ -478,12 +581,18 @@ export const WIDGETS: { [K in ScriptWidget['kind']]: { label: string; make: () =
 			make: () => ({ kind: 'choice', prompt: t('Pick one'), options: [t('Yes'), t('No')] }),
 		},
 		flash: { label: 'Colour flash', make: () => ({ kind: 'flash', color: 'green' }) },
+		'number-input': {
+			label: 'Number box',
+			make: () => ({ kind: 'number-input', prompt: t('Your guess?'), unit: null }),
+		},
+		custom: { label: 'Custom widget', make: () => ({ kind: 'custom', widget: 'board' }) },
 	};
 
 export const TARGETS: {
 	[K in ScriptTargets['kind']]: { label: string; make: () => ScriptTargets };
 } = {
 	everyone: { label: 'everyone', make: () => ({ kind: 'everyone' }) },
+	screens: { label: 'the shared screen', make: () => ({ kind: 'screens' }) },
 	players: { label: 'players', make: () => ({ kind: 'players', of: me }) },
 	selector: {
 		label: 'players matching',

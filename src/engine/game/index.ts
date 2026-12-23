@@ -1,6 +1,18 @@
-export { TEAM_CARDS, type AdminWidget, type CardField, type CardsWidget } from './admin';
+export {
+	TEAM_CARDS,
+	type AdminWidget,
+	type CardField,
+	type CardsWidget,
+	type HostControls,
+} from './admin';
 export { infoBlockFor, runQuery, type InfoWidget, type Query, type QueryContext } from './query';
-export { reduceGame, scriptHost, type GameAction, type GameContext } from './play';
+export {
+	reduceGame,
+	scriptHost,
+	type GameAction,
+	type GameContext,
+	type ProgrammeChange,
+} from './play';
 export { playerMatches, scoreOf, type CoreAction } from './reducer';
 export { evaluateSelector, matchesSelector, parseSelector, selectorError } from './selector';
 export {
@@ -33,5 +45,15 @@ export {
 	type Viewer,
 	type Visibility,
 } from './tags';
-export { gameViewFor } from './views';
+export { gameViewFor, screenViewFor, widgetContent } from './views';
 export { migrateSavedGame, SAVED_GAME_VERSION } from './migrate';
+export { TablesSchema, MAX_TABLE_ROWS, type Table } from './tables';
+export {
+	GuideSchema,
+	SettingsSchema,
+	EMPTY_GUIDE,
+	MAX_GUIDE,
+	type Guide,
+	type Setting,
+	type SettingType,
+} from './settings';

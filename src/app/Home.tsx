@@ -31,6 +31,20 @@ export function Home() {
 				<button type="submit" disabled={!parsed.success}>
 					Join
 				</button>
+				<button
+					type="button"
+					className="secondary"
+					disabled={!parsed.success}
+					onClick={() => {
+						if (parsed.success)
+							void navigate({ to: '/screen/$code', params: { code: parsed.data } });
+					}}
+				>
+					Use as a shared screen
+				</button>
+				<p className="muted small">
+					A shared screen is a TV or laptop everyone can see. It shows the game; it doesn't play.
+				</p>
 			</form>
 			<Link to="/host">Host a game</Link>
 		</main>

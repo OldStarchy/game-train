@@ -10,24 +10,15 @@ import {
 } from '../../../engine/script';
 import { ShowMore } from '../../../widgets/ShowMore';
 import { BlockEditor } from './ActionsEditor';
-import { ExprEditor, isKeyOf, ScopeContext, type Scope } from './ExprEditor';
+import { ExprEditor, isKeyOf, ScopeContext } from './ExprEditor';
+import { scopeFor } from './scope';
+import { idFor } from '../ids';
 import { Disclosure, Panel } from '../../shared/Panel';
 
-/** A short id from a name, unique among `taken`. */
-function idFor(name: string, taken: readonly string[]): string {
-	const base =
-		name
-			.toLowerCase()
-			.replace(/[^a-z0-9]+/g, '-')
-			.replace(/^-+|-+$/g, '')
-			.slice(0, 32) || 'rule';
-	let id = base;
-	for (let i = 2; taken.includes(id); i++) id = `${base}-${String(i)}`;
-	return id;
-}
-
 function describeEvent(event: RuleEvent): string {
-	return event.on === 'button' ? `Button “${event.label}”` : EVENTS[event.on].label;
+	if (event.on === 'button') return `Button “${event.label}”`;
+	if (event.on === 'control') return `Custom button or input “${event.name}”`;
+	return EVENTS[event.on].label;
 }
 
 /**
@@ -67,28 +58,10 @@ export function RulesPanel({
 		const id = idFor(
 			rule.name,
 			rules.map((r) => r.id),
+			'rule',
 		);
 		edit([...rules, { ...rule, id }]);
 		setOpen(id);
-	};
-
-	const scope: Scope = {
-		items: [],
-		rules: rules.map((r) => ({ id: r.id, name: r.name })),
-		keys: [
-			...new Set([
-				'score',
-				...Object.values(state.data).flatMap((entries) => Object.keys(entries)),
-			]),
-		],
-		tags: [
-			...new Set([
-				...state.tagNames,
-				...state.tagNames.flatMap((t) =>
-					t.includes('::') ? [`${t.split('::')[0] ?? ''}::*`] : [],
-				),
-			]),
-		],
 	};
 
 	return (
@@ -102,7 +75,7 @@ export function RulesPanel({
 			collapsible
 			className="rules-panel"
 		>
-			<ScopeContext.Provider value={scope}>
+			<ScopeContext.Provider value={scopeFor(state, rules)}>
 				<div className="stack">
 					{dirty && (
 						<div className="card stack rules-apply" role="status">
@@ -301,6 +274,18 @@ function RuleEditor({ rule, onChange }: { rule: Rule; onChange: (rule: Rule) => 
 							maxLength={40}
 							onChange={(e) => {
 								onChange({ ...rule, event: { on: 'button', label: e.target.value } });
+							}}
+						/>
+					</label>
+				)}
+				{rule.event.on === 'control' && (
+					<label>
+						Its name
+						<input
+							value={rule.event.name}
+							maxLength={40}
+							onChange={(e) => {
+								onChange({ ...rule, event: { on: 'control', name: e.target.value } });
 							}}
 						/>
 					</label>

@@ -150,8 +150,9 @@ export async function getOwnMembership(
 export async function requestJoin(
 	client: Client,
 	code: string,
+	role: 'player' | 'screen' = 'player',
 ): Promise<{ roomId: string; status: MemberStatus }> {
-	const { data, error } = await client.rpc('request_join', { p_code: code, p_role: 'player' });
+	const { data, error } = await client.rpc('request_join', { p_code: code, p_role: role });
 	if (error) throw toBackendError(error);
 	const row = data[0];
 	if (!row) throw toBackendError({ message: 'Room not found' });
@@ -167,6 +168,21 @@ export async function setMemberStatus(
 	const { error } = await client
 		.from('room_members')
 		.update({ status })
+		.eq('room_id', roomId)
+		.eq('user_id', userId);
+	if (error) throw toBackendError(error);
+}
+
+/** Make a member a player, or their device a shared screen. */
+export async function setMemberRole(
+	client: Client,
+	roomId: string,
+	userId: string,
+	role: 'player' | 'screen',
+): Promise<void> {
+	const { error } = await client
+		.from('room_members')
+		.update({ role })
 		.eq('room_id', roomId)
 		.eq('user_id', userId);
 	if (error) throw toBackendError(error);

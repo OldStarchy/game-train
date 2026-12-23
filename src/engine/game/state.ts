@@ -8,7 +8,10 @@ import {
 } from '../segments/manual';
 import { initialScriptState, type ScriptState, type Thread } from '../script/state';
 import { TEAM_CARDS, type AdminWidget } from './admin';
+import type { WidgetDef } from '../widget/schema';
 import type { InfoWidget } from './query';
+import { EMPTY_GUIDE, type Guide, type Setting } from './settings';
+import type { Table } from './tables';
 import { EMPTY_GRAPH, type TagDefinition, type TagGraph, type TagName } from './tags';
 
 /** Game data keys: `score`, `round-points`, `last_winner`. */
@@ -21,10 +24,12 @@ export const DataKeySchema = z
 export type DataValue = string | number | boolean | null;
 
 /** Whose data an entry is: a player, a tag, or the game itself. */
-export type Subject = { player: UserId } | { tag: TagName } | 'game';
+export type Subject =
+	{ player: UserId } | { tag: TagName } | { row: { table: string; id: string } } | 'game';
 
 export function subjectKey(subject: Subject): string {
 	if (subject === 'game') return 'game';
+	if ('row' in subject) return `row:${subject.row.table}:${subject.row.id}`;
 	return 'player' in subject ? `player:${subject.player}` : `tag:${subject.tag}`;
 }
 
@@ -86,6 +91,18 @@ export interface GameState {
 	manual: ManualState;
 	/** Players in the room, as the engine knows them (for rules and their events). */
 	roster: readonly RosterPlayer[];
+	/** Content from the programme: question lists and the like. */
+	tables: readonly Table[];
+	/** The programme's custom widgets. */
+	widgets: readonly WidgetDef[];
+	/**
+	 * The custom widget shared screens show unless told otherwise, by id. Null:
+	 * they mirror what everyone is being shown.
+	 */
+	screen: string | null;
+	/** What the programme lets the host adjust; the values are game data. */
+	settings: readonly Setting[];
+	guide: Guide;
 	/** Rules, their running threads and log. */
 	script: ScriptState;
 	undo: readonly UndoEntry[];
@@ -136,6 +153,11 @@ export function initialGameState(): GameState {
 		layout: [TEAM_CARD, TAGS_CARD, TEAM_SCORES_CARD],
 		admin: [TEAM_CARDS],
 		roster: [],
+		tables: [],
+		widgets: [],
+		screen: null,
+		settings: [],
+		guide: EMPTY_GUIDE,
 		script: initialScriptState(),
 		manual: initialManualState(),
 		undo: [],

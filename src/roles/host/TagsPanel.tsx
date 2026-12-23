@@ -53,16 +53,19 @@ export function TagsPanel({
 
 	return (
 		<Panel title="Teams and tags" collapsible defaultOpen>
-			{/* Card lists are the only admin widget so far; others will switch on `kind`. */}
-			{state.admin.map((widget) => (
-				<TagCards
-					key={widget.id}
-					widget={widget}
-					state={state}
-					dispatch={dispatch}
-					players={players}
-				/>
-			))}
+			{state.admin.map(
+				(widget) =>
+					// The programme's own controls have a panel of their own.
+					widget.kind === 'cards' && (
+						<TagCards
+							key={widget.id}
+							widget={widget}
+							state={state}
+							dispatch={dispatch}
+							players={players}
+						/>
+					),
+			)}
 
 			{!hasTeams && <MakeTeams dispatch={dispatch} />}
 

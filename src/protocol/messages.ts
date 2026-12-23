@@ -3,7 +3,7 @@ import { UserIdSchema } from './topics';
 import {
 	PromptIdSchema,
 	WidgetInputSchema,
-	WidgetSpecSchema,
+	WidgetContentSchema,
 	WidgetStateSchema,
 } from './widgetSchemas';
 
@@ -13,7 +13,7 @@ import {
  * Limits on strings and arrays bound the work a malicious peer can cause.
  */
 
-export const PROTOCOL_VERSION = 5;
+export const PROTOCOL_VERSION = 6;
 
 const timestamp = z.number().nonnegative();
 const shortText = (max: number) => z.string().max(max);
@@ -98,7 +98,7 @@ export const KickedSchema = z.object({
 export const PromptBlockSchema = z.object({
 	kind: z.literal('prompt'),
 	promptId: PromptIdSchema,
-	widget: WidgetSpecSchema,
+	widget: WidgetContentSchema,
 	state: WidgetStateSchema,
 });
 export type PromptBlock = z.infer<typeof PromptBlockSchema>;
@@ -148,7 +148,14 @@ export const InfoBlockSchema = z.object({
 });
 export type InfoBlock = z.infer<typeof InfoBlockSchema>;
 
-export const BlockSchema = z.discriminatedUnion('kind', [PromptBlockSchema, InfoBlockSchema]);
+/** How to play, from the programme. */
+export const GuideBlockSchema = z.object({ kind: z.literal('guide'), text: shortText(4000) });
+
+export const BlockSchema = z.discriminatedUnion('kind', [
+	PromptBlockSchema,
+	InfoBlockSchema,
+	GuideBlockSchema,
+]);
 export type Block = z.infer<typeof BlockSchema>;
 
 /**
@@ -158,7 +165,15 @@ export type Block = z.infer<typeof BlockSchema>;
  */
 export const ViewSchema = z.discriminatedUnion('screen', [
 	z.object({ screen: z.literal('lobby'), message: shortText(200).optional() }),
-	z.object({ screen: z.literal('layout'), blocks: z.array(BlockSchema).max(12) }),
+	/** A shared screen: what the room is looking at, and the standing info. */
+	z.object({
+		screen: z.literal('shared'),
+		content: WidgetContentSchema.nullable(),
+		/** Who won the buzzer being shown. */
+		buzzed: shortText(40).nullable(),
+		info: z.array(InfoBlockSchema).max(12),
+	}),
+	z.object({ screen: z.literal('layout'), blocks: z.array(BlockSchema).max(14) }),
 ]);
 export type View = z.infer<typeof ViewSchema>;
 

@@ -7,3 +7,4 @@ export {
 	ProgrammeSchema,
 	type Programme,
 } from './schema';
+export { BUILT_IN } from './builtin';

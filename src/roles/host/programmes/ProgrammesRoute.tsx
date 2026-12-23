@@ -6,7 +6,12 @@ import {
 	type ProgrammeSummary,
 } from '../../../backend/programmes';
 import { useServices } from '../../../app/services';
-import { blankProgramme, parseProgramme } from '../../../engine/programme';
+import {
+	blankProgramme,
+	BUILT_IN,
+	parseProgramme,
+	type Programme,
+} from '../../../engine/programme';
 import { errorMessage } from '../../shared/messages';
 import { RequireHost } from '../HostRoute';
 import { saveNewProgramme } from './saving';
@@ -63,6 +68,17 @@ function ProgrammeList() {
 		setError(undefined);
 		try {
 			await open(await saveNewProgramme(client, blankProgramme(name.trim())));
+		} catch (err) {
+			setError(errorMessage(err));
+			setBusy(false);
+		}
+	}
+
+	async function copy(programme: Programme) {
+		setBusy(true);
+		setError(undefined);
+		try {
+			await open(await saveNewProgramme(client, programme));
 		} catch (err) {
 			setError(errorMessage(err));
 			setBusy(false);
@@ -137,6 +153,31 @@ function ProgrammeList() {
 					onChange={(e) => void importFile(e)}
 				/>
 			</div>
+			<section className="stack">
+				<h2>Start from a ready-made game</h2>
+				<p className="muted">
+					Make your own copy to change the questions, rules and screens, or rehearse it first.
+				</p>
+				<ul className="list programme-list">
+					{BUILT_IN.map(({ id, programme }) => (
+						<li key={id}>
+							<div>
+								<strong>{programme.name}</strong>
+								<p className="muted small">{programme.description}</p>
+							</div>
+							<button
+								type="button"
+								className="secondary small"
+								aria-label={`Make a copy of ${programme.name}`}
+								disabled={busy}
+								onClick={() => void copy(programme)}
+							>
+								Make a copy
+							</button>
+						</li>
+					))}
+				</ul>
+			</section>
 			<section className="stack">
 				<h2>Your programmes</h2>
 				{programmes === undefined && !error && <p className="muted">Loading…</p>}

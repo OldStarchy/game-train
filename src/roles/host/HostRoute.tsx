@@ -7,6 +7,7 @@ import { canHost, createRoom, listOpenRooms } from '../../backend/rooms';
 import { useAuthUser } from '../../app/hooks/useAuthUser';
 import { useServices } from '../../app/services';
 import { errorMessage } from '../shared/messages';
+import { BUILT_IN } from '../../engine/programme';
 import { loadProgramme, startGameFrom } from './programmes/saving';
 import { SignInPanel } from './SignInPanel';
 import { Panel } from '../shared/Panel';
@@ -88,6 +89,9 @@ function HostGate({ user, children }: { user: AuthUser; children: (user: AuthUse
 	return children(user);
 }
 
+/** Marks a built-in programme's id in the picker, where saved ones are UUIDs. */
+const BUILT_IN_PREFIX = 'built-in:';
+
 function HostDashboard({ user }: { user: AuthUser }) {
 	const { client } = useServices();
 	const navigate = useNavigate();
@@ -98,6 +102,7 @@ function HostDashboard({ user }: { user: AuthUser }) {
 	const [error, setError] = useState<string | undefined>(undefined);
 	const [programmes, setProgrammes] = useState<ProgrammeSummary[]>([]);
 	const [programmeId, setProgrammeId] = useState('');
+	const chosenReady = BUILT_IN.find((b) => `${BUILT_IN_PREFIX}${b.id}` === programmeId);
 
 	useEffect(() => {
 		const effect = { cancelled: false };
@@ -134,7 +139,9 @@ function HostDashboard({ user }: { user: AuthUser }) {
 		try {
 			const options = { name: name.trim(), autoApprove };
 			let roomId: string;
-			if (programmeId) {
+			if (chosenReady) {
+				roomId = await startGameFrom(client, chosenReady.programme, options);
+			} else if (programmeId) {
 				const loaded = await loadProgramme(client, programmeId);
 				if (!loaded.ok) {
 					setError(loaded.error);
@@ -180,7 +187,7 @@ function HostDashboard({ user }: { user: AuthUser }) {
 						/>
 						Let players in without approval
 					</label>
-					<label htmlFor="room-programme">Programme</label>
+					<label htmlFor="room-programme">What are you playing?</label>
 					<select
 						id="room-programme"
 						value={programmeId}
@@ -189,12 +196,24 @@ function HostDashboard({ user }: { user: AuthUser }) {
 						}}
 					>
 						<option value="">None: set up as you go</option>
-						{programmes.map((p) => (
-							<option key={p.id} value={p.id}>
-								{p.name}
-							</option>
-						))}
+						<optgroup label="Ready to play">
+							{BUILT_IN.map((b) => (
+								<option key={b.id} value={`${BUILT_IN_PREFIX}${b.id}`}>
+									{b.programme.name}
+								</option>
+							))}
+						</optgroup>
+						{programmes.length > 0 && (
+							<optgroup label="Your programmes">
+								{programmes.map((p) => (
+									<option key={p.id} value={p.id}>
+										{p.name}
+									</option>
+								))}
+							</optgroup>
+						)}
 					</select>
+					{chosenReady && <p className="muted small">{chosenReady.programme.description}</p>}
 					<button type="submit" disabled={busy || !name.trim()}>
 						{busy ? 'Creating…' : 'Create game'}
 					</button>

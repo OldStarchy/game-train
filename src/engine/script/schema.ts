@@ -72,6 +72,19 @@ export type Expr =
 	/** The item of a list with the highest (or lowest) value of a data key. */
 	| { op: 'top'; of: Expr; key: string; lowest: boolean }
 	| { op: 'random-item'; of: Expr }
+	/** The rows of one of the programme's tables. */
+	| { op: 'rows'; table: string }
+	/** The items of a list for which `where` is true, with each in turn as loop item `as`. */
+	| { op: 'filter'; of: Expr; as: string; where: Expr }
+	/** A list ordered by a data key, highest first unless `lowest`. */
+	| { op: 'sort'; of: Expr; key: string; lowest: boolean }
+	/** The different values a data key has across a list, in order of appearance. */
+	| { op: 'distinct'; of: Expr; key: string }
+	/** The nth item of a list, counting from 1. */
+	| { op: 'item-at'; of: Expr; index: Expr }
+	| { op: 'either'; cond: Expr; then: Expr; else: Expr }
+	/** Whether an answer matches an accepted one, forgiving case, punctuation and accents. */
+	| { op: 'is-answer'; given: Expr; accepted: Expr }
 	| { op: 'random-number'; min: Expr; max: Expr }
 	/** A player's name, a tag's name (the value part, for scoped tags) or text. */
 	| { op: 'name'; of: Expr }
@@ -114,6 +127,13 @@ export const ExprSchema: z.ZodType<Expr> = z.lazy(() =>
 		z.object({ op: z.literal('sum'), of: ExprSchema, key }),
 		z.object({ op: z.literal('top'), of: ExprSchema, key, lowest: z.boolean() }),
 		z.object({ op: z.literal('random-item'), of: ExprSchema }),
+		z.object({ op: z.literal('rows'), table: z.string().max(40) }),
+		z.object({ op: z.literal('filter'), of: ExprSchema, as: name, where: ExprSchema }),
+		z.object({ op: z.literal('sort'), of: ExprSchema, key, lowest: z.boolean() }),
+		z.object({ op: z.literal('distinct'), of: ExprSchema, key }),
+		z.object({ op: z.literal('item-at'), of: ExprSchema, index: ExprSchema }),
+		z.object({ op: z.literal('either'), cond: ExprSchema, then: ExprSchema, else: ExprSchema }),
+		z.object({ op: z.literal('is-answer'), given: ExprSchema, accepted: ExprSchema }),
 		z.object({ op: z.literal('random-number'), min: ExprSchema, max: ExprSchema }),
 		z.object({ op: z.literal('name'), of: ExprSchema }),
 		z.object({ op: z.literal('join'), of: z.array(ExprSchema).max(MAX_ARGS) }),
@@ -126,7 +146,10 @@ export type ScriptWidget =
 	| { kind: 'buzzer'; label: Expr | null }
 	| { kind: 'text-input'; prompt: Expr; maxLength: number }
 	| { kind: 'choice'; prompt: Expr; options: Expr[] }
-	| { kind: 'flash'; color: z.infer<typeof ColorSchema> };
+	| { kind: 'flash'; color: z.infer<typeof ColorSchema> }
+	| { kind: 'number-input'; prompt: Expr; unit: Expr | null }
+	/** One of the programme's custom widgets, by id. */
+	| { kind: 'custom'; widget: string };
 
 export const ScriptWidgetSchema: z.ZodType<ScriptWidget> = z.discriminatedUnion('kind', [
 	z.object({ kind: z.literal('text'), title: ExprSchema.nullable(), body: ExprSchema }),
@@ -138,17 +161,22 @@ export const ScriptWidgetSchema: z.ZodType<ScriptWidget> = z.discriminatedUnion(
 	}),
 	z.object({ kind: z.literal('choice'), prompt: ExprSchema, options: z.array(ExprSchema).max(8) }),
 	z.object({ kind: z.literal('flash'), color: ColorSchema }),
+	z.object({ kind: z.literal('number-input'), prompt: ExprSchema, unit: ExprSchema.nullable() }),
+	z.object({ kind: z.literal('custom'), widget: key }),
 ]);
 
 /** Who a shown prompt is for. */
 export type ScriptTargets =
 	| { kind: 'everyone' }
+	/** The shared screens (a TV), not players' phones. */
+	| { kind: 'screens' }
 	| { kind: 'selector'; selector: string }
 	/** A player, or a list of players. */
 	| { kind: 'players'; of: Expr };
 
 export const ScriptTargetsSchema: z.ZodType<ScriptTargets> = z.discriminatedUnion('kind', [
 	z.object({ kind: z.literal('everyone') }),
+	z.object({ kind: z.literal('screens') }),
 	z.object({ kind: z.literal('selector'), selector }),
 	z.object({ kind: z.literal('players'), of: ExprSchema }),
 ]);
@@ -169,6 +197,8 @@ export type Action =
 	| { do: 'publish' }
 	| { do: 'clear-screens' }
 	| { do: 'lock-answers' }
+	/** Re-open buzzers, keeping out whoever just buzzed. */
+	| { do: 'rearm-buzzers' }
 	| { do: 'wait'; seconds: Expr }
 	| { do: 'if'; cond: Expr; then: Action[]; else: Action[] }
 	| { do: 'for-each'; in: Expr; as: string; body: Action[] }
@@ -196,6 +226,7 @@ export const ActionSchema: z.ZodType<Action> = z.lazy(() => {
 		z.object({ do: z.literal('publish') }),
 		z.object({ do: z.literal('clear-screens') }),
 		z.object({ do: z.literal('lock-answers') }),
+		z.object({ do: z.literal('rearm-buzzers') }),
 		z.object({ do: z.literal('wait'), seconds: ExprSchema }),
 		z.object({ do: z.literal('if'), cond: ExprSchema, then: block, else: block }),
 		z.object({ do: z.literal('for-each'), in: ExprSchema, as: name, body: block }),
@@ -214,6 +245,8 @@ export type RuleEvent =
 	| { on: 'left' }
 	| { on: 'buzzed' }
 	| { on: 'answered' }
+	/** A button or field called `name` in a custom widget was used, by a player or the host. */
+	| { on: 'control'; name: string }
 	/** Only runs when another rule calls it. */
 	| { on: 'subroutine' };
 
@@ -225,6 +258,7 @@ export const RuleEventSchema: z.ZodType<RuleEvent> = z.discriminatedUnion('on', 
 	z.object({ on: z.literal('left') }),
 	z.object({ on: z.literal('buzzed') }),
 	z.object({ on: z.literal('answered') }),
+	z.object({ on: z.literal('control'), name: key }),
 	z.object({ on: z.literal('subroutine') }),
 ]);
 
@@ -238,7 +272,7 @@ export interface Rule {
 }
 
 /** How deep and how big a value nested inside a rule is. */
-function measure(value: unknown, depth = 0): { depth: number; nodes: number } {
+export function measure(value: unknown, depth = 0): { depth: number; nodes: number } {
 	if (Array.isArray(value)) {
 		let out = { depth, nodes: 0 };
 		for (const v of value) {

@@ -9,6 +9,8 @@ export interface Member {
 	userId: UserId;
 	name: string;
 	avatar: string | null;
+	/** A shared screen gets views like a player, but isn't one. */
+	role: 'player' | 'screen';
 }
 
 export interface RoomInfo {
@@ -244,12 +246,14 @@ export class HostSession {
 
 	private publishRoster(): void {
 		const now = this.options.now();
-		const roster: RosterEntry[] = [...this.members.values()].map((m) => ({
-			userId: m.userId,
-			name: m.name,
-			avatar: m.avatar,
-			connected: this.tracker.isConnected(m.userId, now),
-		}));
+		const roster: RosterEntry[] = [...this.members.values()]
+			.filter((m) => m.role === 'player')
+			.map((m) => ({
+				userId: m.userId,
+				name: m.name,
+				avatar: m.avatar,
+				connected: this.tracker.isConnected(m.userId, now),
+			}));
 		this.snapshot = { ...this.snapshot, roster };
 		this.changes.emit();
 		void this.link.broadcast({ type: 'roster', players: roster }).catch(() => undefined);

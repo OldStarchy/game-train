@@ -1,7 +1,7 @@
 import { assertNever } from '../../../lib/assertNever';
 import type { PromptBlock } from '../../../protocol/messages';
 import type { UserId } from '../../../protocol/topics';
-import type { WidgetState } from '../../../protocol/widgetSchemas';
+import type { WidgetContent, WidgetState } from '../../../protocol/widgetSchemas';
 import {
 	promptFor,
 	type BuzzState,
@@ -18,13 +18,15 @@ export function manualPromptBlock(
 	state: ManualState,
 	userId: UserId,
 	matches: SelectorMatcher,
+	/** Evaluates a custom widget for this device; supplied by the game. */
+	resolve: (widget: string) => WidgetContent,
 ): PromptBlock | null {
 	const prompt = promptFor(state, userId, matches);
 	if (!prompt) return null;
 	return {
 		kind: 'prompt',
 		promptId: prompt.id,
-		widget: prompt.widget,
+		widget: prompt.widget.kind === 'custom' ? resolve(prompt.widget.widget) : prompt.widget,
 		state: widgetStateFor(prompt, userId),
 	};
 }
@@ -34,7 +36,16 @@ function widgetStateFor(prompt: Prompt, userId: UserId): WidgetState {
 	switch (widget.kind) {
 		case 'text':
 		case 'flash':
+		case 'custom':
 			return { kind: 'none' };
+		case 'number-input': {
+			const r = prompt.responses[userId];
+			return {
+				kind: 'number-input',
+				submitted: r?.kind === 'number' ? r.value : null,
+				locked: prompt.locked,
+			};
+		}
 		case 'buzzer': {
 			const { buzz } = prompt;
 			let status: Extract<WidgetState, { kind: 'buzzer' }>['status'];

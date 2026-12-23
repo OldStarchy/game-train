@@ -144,7 +144,7 @@ function PretendPhone({
 			<div className="phone-preview">
 				{blocks.length === 0 && <p className="muted">Waiting for the host…</p>}
 				{blocks.map((b) =>
-					b.kind === 'info' ? (
+					b.kind === 'guide' ? null : b.kind === 'info' ? (
 						<InfoBlockView
 							key={b.id}
 							block={b}

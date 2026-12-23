@@ -8,14 +8,21 @@ import { initialGameState, subjectKey, type GameState } from './state';
  * - v3: manual mode has several live `prompts` and a staged scene; admin
  *   widgets.
  * - v4: the engine's own roster, and rules (scripts).
+ * - v5: tables, custom widgets, shared screens, settings and guides.
  */
-export const SAVED_GAME_VERSION = 4;
+export const SAVED_GAME_VERSION = 5;
 
-type GameStateV3 = Omit<GameState, 'roster' | 'script'>;
+type GameStateV4 = Omit<GameState, 'tables' | 'widgets' | 'screen' | 'settings' | 'guide'>;
+type GameStateV3 = Omit<GameStateV4, 'roster' | 'script'>;
+
+function fromV4(old: GameStateV4): GameState {
+	const { tables, widgets, screen, settings, guide } = initialGameState();
+	return { ...old, tables, widgets, screen, settings, guide };
+}
 
 function fromV3(old: GameStateV3): GameState {
 	const { roster, script } = initialGameState();
-	return { ...old, roster, script };
+	return fromV4({ ...old, roster, script });
 }
 
 interface ManualStateV2 {
@@ -51,6 +58,9 @@ export function migrateSavedGame(saved: { v?: unknown; state?: unknown }): GameS
 	if (!isObject(state)) return null;
 	if (v === SAVED_GAME_VERSION && isObject(state.manual) && isObject(state.script)) {
 		return state as unknown as GameState;
+	}
+	if (v === 4 && isObject(state.manual) && isObject(state.script)) {
+		return fromV4(state as unknown as GameStateV4);
 	}
 	if (v === 3 && isObject(state.manual) && 'tags' in state) {
 		return fromV3(state as unknown as GameStateV3);

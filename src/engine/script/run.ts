@@ -2,6 +2,7 @@ import { assertNever } from '../../lib/assertNever';
 import type { UserId } from '../../protocol/topics';
 import type { DataValue } from '../game/state';
 import {
+	EVAL_BUDGET,
 	evaluate,
 	toBool,
 	toList,
@@ -73,7 +74,9 @@ export interface ScriptResult<S> {
 /** Things that happen in the game that rules can react to. */
 export type ScriptEvent =
 	| { on: 'joined' | 'left' | 'buzzed'; player: UserId }
-	| { on: 'answered'; player: UserId; value: DataValue };
+	| { on: 'answered'; player: UserId; value: DataValue }
+	/** `player` is null when the host used the control. */
+	| { on: 'control'; player: UserId | null; name: string; value: Value };
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -125,6 +128,7 @@ function envFor<S>(state: S, host: ScriptHost<S>, thread: Thread, ctx: ScriptCon
 		eventValue: thread.eventValue,
 		items: thread.items,
 		random: ctx.random,
+		budget: { left: EVAL_BUDGET },
 	};
 }
 
@@ -133,10 +137,17 @@ export function conditionsHold(
 	rule: Rule,
 	world: World,
 	eventPlayer: UserId | null,
-	eventValue: DataValue,
+	eventValue: Value,
 	random: () => number,
 ): boolean {
-	const env: EvalEnv = { world, eventPlayer, eventValue, items: {}, random };
+	const env: EvalEnv = {
+		world,
+		eventPlayer,
+		eventValue,
+		items: {},
+		random,
+		budget: { left: EVAL_BUDGET },
+	};
 	return rule.conditions.every((c) => toBool(evaluate(c, env)));
 }
 
@@ -149,7 +160,7 @@ export function startRule<S>(
 	state: S,
 	host: ScriptHost<S>,
 	rule: Rule,
-	event: { player: UserId | null; value: DataValue },
+	event: { player: UserId | null; value: Value },
 	ctx: ScriptContext,
 ): ScriptResult<S> {
 	const script = host.script(state);
@@ -313,6 +324,7 @@ function runThread<S>(
 			case 'show':
 			case 'publish':
 			case 'clear-screens':
+			case 'rearm-buzzers':
 			case 'lock-answers': {
 				const result = host.perform(state, action, env, ctx);
 				state = result.state;
@@ -400,9 +412,11 @@ export function fireEvent<S>(
 ): ScriptResult<S> {
 	let state = initial;
 	let wakeAt: number | undefined;
-	const value = event.on === 'answered' ? event.value : null;
+	const value = event.on === 'answered' || event.on === 'control' ? event.value : null;
 	for (const rule of host.script(state).rules) {
 		if (!rule.enabled || rule.event.on !== event.on) continue;
+		if (rule.event.on === 'control' && event.on === 'control' && rule.event.name !== event.name)
+			continue;
 		if (!conditionsHold(rule, host.world(state), event.player, value, ctx.random)) continue;
 		const result = startRule(state, host, rule, { player: event.player, value }, ctx);
 		state = result.state;

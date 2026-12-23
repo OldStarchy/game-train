@@ -1,17 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ensureSignedIn } from '../../backend/auth';
 import { BackendError } from '../../backend/errors';
-import {
-	getOwnMembership,
-	getProfile,
-	requestJoin,
-	saveProfile,
-	watchMembers,
-	type Profile,
-} from '../../backend/rooms';
+import { getProfile, requestJoin, saveProfile, type Profile } from '../../backend/rooms';
 import type { JoinCode } from '../../protocol/role';
 import { useServices } from '../../app/services';
 import { errorMessage } from '../shared/messages';
+import { useMembershipWatch } from '../shared/useMembershipWatch';
 
 export type PlayerPhase =
 	| { kind: 'starting' }
@@ -20,8 +14,6 @@ export type PlayerPhase =
 	| { kind: 'in'; userId: string; roomId: string }
 	| { kind: 'removed'; userId: string; banned: boolean }
 	| { kind: 'error'; message: string };
-
-const POLL_MS = 5000;
 
 /**
  * The player's path into a room: anonymous sign-in, name, join request,
@@ -78,36 +70,19 @@ export function usePlayerFlow(code: JoinCode) {
 	);
 
 	// While waiting or in the room, follow our own membership.
-	const roomId = phase.kind === 'pending' || phase.kind === 'in' ? phase.roomId : undefined;
-	const userId = phase.kind === 'pending' || phase.kind === 'in' ? phase.userId : undefined;
-	useEffect(() => {
-		if (roomId === undefined || userId === undefined) return;
-		const effect = { cancelled: false };
-		const check = async () => {
-			const row = await getOwnMembership(client, roomId, userId);
-			if (effect.cancelled) return;
-			setPhase((current) => {
-				if (current.kind !== 'pending' && current.kind !== 'in') return current;
-				if (!row || row.status === 'kicked' || row.status === 'banned') {
-					return { kind: 'removed', userId, banned: row?.status === 'banned' };
-				}
-				if (row.status === 'approved' && current.kind === 'pending') {
-					return { kind: 'in', userId, roomId };
-				}
-				return current;
-			});
-		};
-		const run = () => {
-			check().catch(() => undefined);
-		};
-		const stopWatching = watchMembers(client, roomId, run);
-		const poll = setInterval(run, POLL_MS);
-		return () => {
-			effect.cancelled = true;
-			clearInterval(poll);
-			void stopWatching();
-		};
-	}, [client, roomId, userId]);
+	const inRoom = phase.kind === 'pending' || phase.kind === 'in' ? phase : null;
+	useMembershipWatch(inRoom, (row) => {
+		setPhase((current) => {
+			if (current.kind !== 'pending' && current.kind !== 'in') return current;
+			if (!row || row.status === 'kicked' || row.status === 'banned') {
+				return { kind: 'removed', userId: current.userId, banned: row?.status === 'banned' };
+			}
+			if (row.status === 'approved' && current.kind === 'pending') {
+				return { ...current, kind: 'in' };
+			}
+			return current;
+		});
+	});
 
 	const removed = useCallback((banned: boolean) => {
 		setPhase((current) =>

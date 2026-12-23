@@ -1,7 +1,13 @@
 import { getRouteApi, Link } from '@tanstack/react-router';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { RoomRow } from '../../backend/database.types';
-import { getRoom, setMemberStatus, updateRoom, type MemberWithProfile } from '../../backend/rooms';
+import {
+	getRoom,
+	setMemberRole,
+	setMemberStatus,
+	updateRoom,
+	type MemberWithProfile,
+} from '../../backend/rooms';
 import { monotonicNow } from '../../lib/clock';
 import { JoinCodeSchema } from '../../protocol/role';
 import { HostSession, type HostSnapshot } from '../../session/hostSession';
@@ -14,9 +20,13 @@ import { ConnectionBanner, errorMessage } from '../shared/messages';
 import { ManualPanel } from './ManualPanel';
 import { ShowMore } from '../../widgets/ShowMore';
 import { InspectorPanel } from './InspectorPanel';
+import { ContentPanel } from './programmes/ContentPanel';
+import { WidgetsPanel } from './widgets/WidgetsPanel';
 import { RoomProgrammePanel } from './programmes/RoomProgrammePanel';
 import { PretendCounter, PretendPhones, useRoomPretendPlayers } from './pretend';
+import { HowToRun, ProgrammeControls } from './ProgrammeControls';
 import { RuleButtons, RulesPanel } from './rules/RulesPanel';
+import { SharedScreenPanel, UNNAMED_SCREEN } from './SharedScreenPanel';
 import { TagsPanel } from './TagsPanel';
 import { useGame } from './useGame';
 import { scoreOf } from '../../engine/game';
@@ -117,22 +127,35 @@ function RoomControl({
 	const pending = useMemo(() => members?.filter((m) => m.status === 'pending') ?? [], [members]);
 	const players = useMemo(
 		() =>
-			approved.map((m) => ({
-				userId: m.userId,
-				name: m.profile?.name ?? 'Player',
-				avatar: m.profile?.avatar ?? null,
-			})),
+			approved
+				.filter((m) => m.role === 'player')
+				.map((m) => ({
+					userId: m.userId,
+					name: m.profile?.name ?? 'Player',
+					avatar: m.profile?.avatar ?? null,
+				})),
 		[approved],
 	);
+	const screens = useMemo(
+		() =>
+			approved
+				.filter((m) => m.role === 'screen')
+				.map((m) => ({ userId: m.userId, name: m.profile?.name ?? UNNAMED_SCREEN })),
+		[approved],
+	);
+	const screenIds = useMemo(() => screens.map((s) => s.userId), [screens]);
 	// Keep the session's members in step with the database. Declared before the
 	// game hook so new members' channels exist before their first view is sent.
 	useEffect(() => {
-		store.current?.setMembers(players);
-	}, [store, players]);
+		store.current?.setMembers([
+			...players.map((p) => ({ ...p, role: 'player' as const })),
+			...screens.map((s) => ({ ...s, avatar: null, role: 'screen' as const })),
+		]);
+	}, [store, players, screens]);
 
 	const { pretend, setCount: setPretendCount } = useRoomPretendPlayers(room.id);
 	const everyone = useMemo(() => [...players, ...pretend], [players, pretend]);
-	const game = useGame(room.id, store, players, pretend);
+	const game = useGame(room.id, store, players, pretend, screenIds);
 
 	useEffect(() => {
 		store.current?.setRoom({ name: room.name, status: room.status });
@@ -153,6 +176,9 @@ function RoomControl({
 			if (status !== 'approved') store.current?.notifyKicked(m.userId, status === 'banned');
 			await setMemberStatus(client, room.id, m.userId, status);
 		});
+
+	const setRole = (userId: string, role: 'player' | 'screen') =>
+		act(() => setMemberRole(client, room.id, userId, role));
 
 	const code = JoinCodeSchema.parse(room.code);
 	const url = joinUrl(code, window.location.origin, import.meta.env.BASE_URL);
@@ -177,7 +203,7 @@ function RoomControl({
 				</p>
 			)}
 
-			{!ended && !(joinOpen ?? approved.length === 0) && (
+			{!ended && !(joinOpen ?? players.length === 0) && (
 				<section className="join-bar">
 					<p>
 						<span className="muted">Join code </span>
@@ -195,7 +221,7 @@ function RoomControl({
 				</section>
 			)}
 
-			{!ended && (joinOpen ?? approved.length === 0) && (
+			{!ended && (joinOpen ?? players.length === 0) && (
 				<section className="join-card">
 					<QrCode value={url} />
 					<div className="stack">
@@ -222,7 +248,7 @@ function RoomControl({
 							/>
 							Let players in without approval
 						</label>
-						{approved.length > 0 && (
+						{players.length > 0 && (
 							<button
 								type="button"
 								className="link"
@@ -259,7 +285,7 @@ function RoomControl({
 				</Panel>
 			)}
 
-			{!ended && (approved.length === 0 || pretend.length > 0) && (
+			{!ended && (players.length === 0 || pretend.length > 0) && (
 				<Panel title="Try it on your own">
 					<p className="muted small">
 						Add pretend players, then tap their phones here to buzz and answer for them. Remove them
@@ -277,6 +303,26 @@ function RoomControl({
 				</Panel>
 			)}
 
+			{!ended && (
+				<HowToRun state={game.state} dispatch={game.dispatch} defaultOpen={players.length === 0} />
+			)}
+
+			{!ended && <ProgrammeControls state={game.state} dispatch={game.dispatch} />}
+
+			{!ended && (
+				<SharedScreenPanel
+					state={game.state}
+					players={everyone}
+					code={code}
+					screens={screens}
+					onMakePlayer={(userId) => void setRole(userId, 'player')}
+					onRemove={(userId) => {
+						const member = approved.find((m) => m.userId === userId);
+						if (member) void setStatus(member, 'kicked');
+					}}
+				/>
+			)}
+
 			{!ended && <RuleButtons state={game.state} dispatch={game.dispatch} />}
 
 			{!ended && (
@@ -288,9 +334,9 @@ function RoomControl({
 				/>
 			)}
 
-			<Panel title={`Players (${String(approved.length)})`}>
-				{approved.length === 0 && <p className="muted">No one has joined yet.</p>}
-				{!ended && approved.length > 0 && pretend.length === 0 && (
+			<Panel title={`Players (${String(players.length)})`}>
+				{players.length === 0 && <p className="muted">No one has joined yet.</p>}
+				{!ended && players.length > 0 && pretend.length === 0 && (
 					<button
 						type="button"
 						className="link small"
@@ -357,6 +403,14 @@ function RoomControl({
 											</button>
 											<button
 												type="button"
+												className="secondary small"
+												aria-label={`Use ${m.profile?.name ?? 'player'}'s device as a shared screen`}
+												onClick={() => void setRole(m.userId, 'screen')}
+											>
+												Make a TV
+											</button>
+											<button
+												type="button"
 												className="danger small"
 												onClick={() => {
 													if (confirmBan !== m.userId) {
@@ -380,7 +434,13 @@ function RoomControl({
 
 			{!ended && <TagsPanel state={game.state} dispatch={game.dispatch} players={everyone} />}
 
+			{!ended && game.state.tables.length > 0 && (
+				<ContentPanel state={game.state} dispatch={game.dispatch} defaultOpen={false} />
+			)}
+
 			{!ended && <RulesPanel state={game.state} dispatch={game.dispatch} />}
+
+			{!ended && <WidgetsPanel state={game.state} dispatch={game.dispatch} players={everyone} />}
 
 			{!ended && (
 				<RoomProgrammePanel state={game.state} dispatch={game.dispatch} roomName={room.name} />
@@ -417,7 +477,9 @@ function MemberName({ member }: { member: MemberWithProfile }) {
 			<span className="avatar-badge" aria-hidden>
 				{member.profile?.avatar ?? (member.profile?.name ?? '?').slice(0, 1).toUpperCase()}
 			</span>
-			{member.profile?.name ?? 'Unnamed player'}
+			{member.role === 'screen'
+				? `${member.profile?.name ?? 'A TV'} (shared screen)`
+				: (member.profile?.name ?? 'Unnamed player')}
 		</span>
 	);
 }

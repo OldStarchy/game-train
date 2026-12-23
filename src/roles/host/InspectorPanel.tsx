@@ -541,7 +541,7 @@ function PreviewTab({ state, players }: { state: GameState; players: readonly Pa
 			<div className="phone-preview" inert>
 				{blocks.length === 0 && <p className="muted">Nothing showing.</p>}
 				{blocks.map((b) =>
-					b.kind === 'info' ? (
+					b.kind === 'guide' ? null : b.kind === 'info' ? (
 						<InfoBlockView key={b.id} block={b} />
 					) : (
 						<WidgetView key={`prompt-${String(b.promptId)}`} view={b} emit={() => undefined} />

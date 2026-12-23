@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type SubmitEvent } from 'react';
 import { assertNever } from '../lib/assertNever';
 import type { PromptBlock } from '../protocol/messages';
 import type { WidgetInput } from '../protocol/widgetSchemas';
+import { CustomWidgetView } from './CustomWidgetView';
 
 /** What a widget can send back. Buzz timestamps are added by the session. */
 export type WidgetEmit = (input: Exclude<WidgetInput, { kind: 'buzz' }> | { kind: 'buzz' }) => void;
@@ -70,6 +71,30 @@ export function WidgetView({
 					onTyping={reportTyping}
 				/>
 			);
+		case 'number-input':
+			return (
+				<NumberAnswer
+					key={view.promptId}
+					prompt={widget.prompt}
+					unit={widget.unit}
+					submitted={state.kind === 'number-input' ? state.submitted : null}
+					locked={state.kind === 'number-input' ? state.locked : true}
+					onSubmit={(value) => {
+						emit({ kind: 'number', value });
+					}}
+				/>
+			);
+		case 'custom':
+			return (
+				<div className="widget widget-custom">
+					<CustomWidgetView
+						nodes={widget.children}
+						onControl={(id, value) => {
+							emit({ kind: 'control', id, ...(value !== undefined && { value }) });
+						}}
+					/>
+				</div>
+			);
 		case 'choice': {
 			const selected = state.kind === 'choice' ? state.selected : null;
 			const locked = state.kind === 'choice' ? state.locked : true;
@@ -100,6 +125,62 @@ export function WidgetView({
 		default:
 			return assertNever(widget);
 	}
+}
+
+function NumberAnswer({
+	prompt,
+	unit,
+	submitted,
+	locked,
+	onSubmit,
+}: {
+	prompt: string;
+	unit: string | undefined;
+	submitted: number | null;
+	locked: boolean;
+	onSubmit: (value: number) => void;
+}) {
+	const [text, setText] = useState(submitted === null ? '' : String(submitted));
+	// Thousands separators are how people write big numbers, not part of them.
+	const value = Number(text.replace(/[,\s]/g, ''));
+	const ok = text.trim() !== '' && Number.isFinite(value);
+
+	function submit(e: SubmitEvent) {
+		e.preventDefault();
+		if (ok && !locked) onSubmit(value);
+	}
+
+	return (
+		<form className="widget widget-answer" onSubmit={submit}>
+			<label className="widget-prompt" htmlFor="number-answer">
+				{prompt}
+			</label>
+			<span className="number-answer">
+				<input
+					id="number-answer"
+					value={text}
+					maxLength={24}
+					inputMode="decimal"
+					autoComplete="off"
+					disabled={locked}
+					onChange={(e) => {
+						setText(e.target.value);
+					}}
+				/>
+				{unit && <span className="muted">{unit}</span>}
+			</span>
+			<button type="submit" disabled={!ok || locked || value === submitted}>
+				{submitted === null ? 'Send' : 'Change answer'}
+			</button>
+			{submitted !== null && (
+				<p className="muted">
+					Sent: {submitted}
+					{unit ? ` ${unit}` : ''}
+				</p>
+			)}
+			{locked && <p className="muted">Answers are locked.</p>}
+		</form>
+	);
 }
 
 const BUZZER_TEXT = {
