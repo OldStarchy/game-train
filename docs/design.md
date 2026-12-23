@@ -404,6 +404,20 @@ An info widget is a query plus how to show it: a `title`, optional column
 line ("You're on team {value}"); otherwise one column renders as a list and
 several as a table. A widget with no rows for a viewer isn't shown to them.
 
+**Long results: what's above the fold.** Nothing limits how many rows a
+query returns; what's limited is what a phone shows at once. A list or table
+shows a **preview** (5 rows by default, set per widget), and if the viewer's
+own row (their player, or a team they're on) is further down, it's pinned
+under the preview with its rank, since "where am I?" is what a player looks
+for. "Show all" expands it into **pages** (10 rows by default). The host
+computes every view, so the device asks for a page (`page` message) and the
+host keeps which page each device is on and sends only that window
+(protocol v5); private data stays on the host. While the device is being
+asked something, the prompt gets the screen: standing tables fold to one
+line (the viewer's row, or the leader) until tapped. Long lists on the host
+show their first few entries with the rest behind "Show all", keeping the
+entries that need attention (a disconnected player) in view.
+
 **Layouts.** A device's view is a **layout**: a short list of blocks, the
 game's standing info widgets (which rarely change) followed by the current
 prompt if that device is being asked something. The default layout has the
@@ -715,3 +729,4 @@ The authoritative list is `layers` in `eslint.config.js`.
 | 2026-12-06 | Manual mode shows several prompts at once (each player sees the newest aimed at them) and can stage a scene to publish together, replacing everything showing. Saved state v3.                                              |
 | 2026-12-06 | Host controls are admin widgets described as data (card lists per tag pattern with counter, members and tags fields); team cards are the default, not special-cased.                                                        |
 | 2026-12-06 | The host has an inspector: tags with their sources, editable game data and private keys, a preview of what each player is sent, and raw state.                                                                              |
+| 2026-12-23 | Queries return every row; phones show a preview plus the viewer's own row, then pages on request (protocol v5). Prompts fold standing tables to one line. Host lists fold after their first few entries.                    |

@@ -114,6 +114,11 @@ export class DeviceSession {
 		void this.link.send({ type: 'typing', promptId, ...status }).catch(() => undefined);
 	}
 
+	/** Ask for a page of an info block, or null for its preview. */
+	sendPage(block: string, page: number | null): void {
+		void this.link.send({ type: 'page', block, page }).catch(() => undefined);
+	}
+
 	async stop(): Promise<void> {
 		if (this.stopped) return;
 		this.stopped = true;

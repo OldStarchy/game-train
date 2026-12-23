@@ -762,6 +762,88 @@ ul.chips,
 	padding: 0.2rem 0.4rem;
 }
 
+ol.info-list li.own,
+.info-table tr.own td {
+	color: var(--accent);
+	font-weight: 700;
+}
+
+.info-table tr[data-gap] td {
+	border-top: 2px dotted var(--border);
+}
+
+ol.info-list li[data-gap]::before {
+	content: '… ';
+	color: var(--muted);
+}
+
+.info-rank {
+	color: var(--muted);
+	width: 2.5ch;
+	text-align: right;
+	font-variant-numeric: tabular-nums;
+}
+
+.info-card.compact {
+	padding: 0;
+}
+
+.info-summary {
+	all: unset;
+	box-sizing: border-box;
+	display: flex;
+	align-items: baseline;
+	gap: 0.6rem;
+	width: 100%;
+	padding: 0.5rem 0.9rem;
+	cursor: pointer;
+	font-weight: 600;
+}
+
+.info-summary::after {
+	content: '▸';
+	margin-left: auto;
+	color: var(--muted);
+}
+
+.info-summary[aria-expanded='true'] {
+	padding: 0 0 0.3rem;
+}
+
+.info-summary[aria-expanded='true']::after {
+	content: '▾';
+}
+
+.info-summary:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+}
+
+.info-summary .own {
+	color: var(--accent);
+}
+
+.info-card[aria-busy='true'] {
+	opacity: 0.7;
+}
+
+.info-more {
+	margin-top: 0.4rem;
+	width: 100%;
+}
+
+.info-pager {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	margin-top: 0.4rem;
+	flex-wrap: wrap;
+}
+
+.info-pager .link {
+	margin-left: auto;
+}
+
 /* Inspector ------------------------------------------------------------------ */
 
 .inspector > summary {
@@ -869,4 +951,18 @@ select {
 /* A heading with a control beside it. */
 .row:has(> h2, > h3) {
 	align-items: center;
+}
+
+.visually-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+.show-more {
+	align-self: flex-start;
+	margin-top: 0.3rem;
 }

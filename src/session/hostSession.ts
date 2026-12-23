@@ -39,6 +39,13 @@ export interface ReceivedTyping {
 	receivedAt: number;
 }
 
+/** A device asked for a page of an info block (null: back to its preview). */
+export interface ReceivedPage {
+	from: UserId;
+	block: string;
+	page: number | null;
+}
+
 export interface HostSessionOptions {
 	/** Monotonic clock in ms. */
 	now: () => number;
@@ -61,6 +68,7 @@ export class HostSession {
 	private readonly changes = new Listeners<[]>();
 	private readonly inputs = new Listeners<[ReceivedInput]>();
 	private readonly typing = new Listeners<[ReceivedTyping]>();
+	private readonly pages = new Listeners<[ReceivedPage]>();
 	private scores: { userId: UserId; score: number }[] | undefined;
 	private readonly cleanup: Unsubscribe[] = [];
 	private check: ReturnType<typeof setInterval> | undefined;
@@ -103,6 +111,11 @@ export class HostSession {
 	/** Draft status of members' text answers. */
 	onTyping(handler: (typing: ReceivedTyping) => void): Unsubscribe {
 		return this.typing.add(handler);
+	}
+
+	/** Members paging through info blocks. */
+	onPage(handler: (page: ReceivedPage) => void): Unsubscribe {
+		return this.pages.add(handler);
 	}
 
 	/** Publish the scoreboard to everyone. Re-sent to devices that reconnect. */
@@ -186,6 +199,10 @@ export class HostSession {
 					unsent: message.unsent,
 					receivedAt: now,
 				});
+				break;
+			case 'page':
+				this.tracker.seen(from, now);
+				this.pages.emit({ from, block: message.block, page: message.page });
 				break;
 			case 'input':
 				this.tracker.seen(from, now);

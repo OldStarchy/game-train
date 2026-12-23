@@ -13,7 +13,7 @@ import {
  * Limits on strings and arrays bound the work a malicious peer can cause.
  */
 
-export const PROTOCOL_VERSION = 4;
+export const PROTOCOL_VERSION = 5;
 
 const timestamp = z.number().nonnegative();
 const shortText = (max: number) => z.string().max(max);
@@ -58,12 +58,23 @@ export const TypingSchema = z.object({
 	unsent: z.boolean(),
 });
 
+/**
+ * Which page of an info block the device wants to see: a page number to
+ * expand it, or null for its collapsed preview.
+ */
+export const PageSchema = z.object({
+	type: z.literal('page'),
+	block: shortText(40),
+	page: z.number().int().nonnegative().max(1_000_000).nullable(),
+});
+
 export const DeviceMessageSchema = z.discriminatedUnion('type', [
 	HelloSchema,
 	PingSchema,
 	ByeSchema,
 	InputSchema,
 	TypingSchema,
+	PageSchema,
 ]);
 export type DeviceMessage = z.infer<typeof DeviceMessageSchema>;
 
@@ -95,10 +106,19 @@ export type PromptBlock = z.infer<typeof PromptBlockSchema>;
 /** A display-only value in an info widget's result. */
 export const CellSchema = z.union([shortText(200), z.number(), z.boolean(), z.null()]);
 
+/** Rows of an info block sent at once: a preview or one page. */
+export const MAX_BLOCK_ROWS = 50;
+
+const RowSchema = z.array(CellSchema).max(8);
+
 /**
  * An info widget's result for this device: its query already evaluated on
  * the host, as this viewer. With a template, the first row fills `{column}`
  * placeholders; otherwise the rows are shown as a list or table.
+ *
+ * Only a window of the result is sent: the preview (collapsed) or one page
+ * (expanded). `offset` is the index of the first row sent and `total` the
+ * number of rows in the whole result.
  */
 export const InfoBlockSchema = z.object({
 	kind: z.literal('info'),
@@ -108,7 +128,15 @@ export const InfoBlockSchema = z.object({
 	columns: z.array(shortText(40)).max(8),
 	/** Column headings to show, when they differ from the column keys. */
 	headings: z.array(shortText(40)).max(8).optional(),
-	rows: z.array(z.array(CellSchema).max(8)).max(40),
+	rows: z.array(RowSchema).max(MAX_BLOCK_ROWS),
+	offset: z.number().int().nonnegative(),
+	total: z.number().int().nonnegative(),
+	/** Set when showing pages of this size rather than the preview. */
+	pageSize: z.number().int().positive().max(MAX_BLOCK_ROWS).optional(),
+	/** The rows are in a meaningful order, so their positions are worth showing. */
+	ranked: z.boolean().optional(),
+	/** The viewer's own row (their player, or their team), wherever it falls. */
+	own: z.object({ index: z.number().int().nonnegative(), cells: RowSchema }).optional(),
 });
 export type InfoBlock = z.infer<typeof InfoBlockSchema>;
 

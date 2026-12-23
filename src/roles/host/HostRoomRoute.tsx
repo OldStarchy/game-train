@@ -12,6 +12,7 @@ import { joinUrl } from '../../app/joinUrl';
 import { useServices } from '../../app/services';
 import { ConnectionBanner, errorMessage } from '../shared/messages';
 import { ManualPanel } from './ManualPanel';
+import { ShowMore } from '../../widgets/ShowMore';
 import { InspectorPanel } from './InspectorPanel';
 import { TagsPanel } from './TagsPanel';
 import { useGame } from './useGame';
@@ -273,75 +274,79 @@ function RoomControl({
 			<section className="stack">
 				<h2>Players ({approved.length})</h2>
 				{approved.length === 0 && <p className="muted">No one has joined yet.</p>}
-				<ul className="members">
-					{snap.roster.map((p) => {
-						const m = approved.find((a) => a.userId === p.userId);
-						if (!m) return null;
-						return (
-							<li key={p.userId}>
-								<span
-									className={`dot ${p.connected ? 'online' : 'offline'}`}
-									title={p.connected ? 'Connected' : 'Not connected'}
-								/>
-								<MemberName member={m} />
-								<span className="score-controls">
-									<button
-										type="button"
-										className="secondary small"
-										aria-label={`Take a point from ${m.profile?.name ?? 'player'}`}
-										onClick={() => {
-											game.dispatch({
-												type: 'award',
-												subjects: [{ player: m.userId }],
-												points: -1,
-												label: `-1 ${m.profile?.name ?? 'player'}`,
-											});
-										}}
-									>
-										−
-									</button>
-									<span className="score">{scoreOf(game.state, { player: m.userId })}</span>
-									<button
-										type="button"
-										className="secondary small"
-										aria-label={`Give a point to ${m.profile?.name ?? 'player'}`}
-										onClick={() => {
-											game.dispatch({
-												type: 'award',
-												subjects: [{ player: m.userId }],
-												points: 1,
-												label: `+1 ${m.profile?.name ?? 'player'}`,
-											});
-										}}
-									>
-										+
-									</button>
-								</span>
-								<button
-									type="button"
-									className="secondary small"
-									onClick={() => void setStatus(m, 'kicked')}
-								>
-									Kick
-								</button>
-								<button
-									type="button"
-									className="danger small"
-									onClick={() => {
-										if (confirmBan !== m.userId) {
-											setConfirmBan(m.userId);
-											return;
-										}
-										setConfirmBan(undefined);
-										void setStatus(m, 'banned');
-									}}
-								>
-									{confirmBan === m.userId ? 'Confirm ban' : 'Ban'}
-								</button>
-							</li>
-						);
-					})}
-				</ul>
+				<ShowMore items={snap.roster} limit={12} noun="players" pinned={(p) => !p.connected}>
+					{(visible) => (
+						<ul className="members">
+							{visible.map((p) => {
+								const m = approved.find((a) => a.userId === p.userId);
+								if (!m) return null;
+								return (
+									<li key={p.userId}>
+										<span
+											className={`dot ${p.connected ? 'online' : 'offline'}`}
+											title={p.connected ? 'Connected' : 'Not connected'}
+										/>
+										<MemberName member={m} />
+										<span className="score-controls">
+											<button
+												type="button"
+												className="secondary small"
+												aria-label={`Take a point from ${m.profile?.name ?? 'player'}`}
+												onClick={() => {
+													game.dispatch({
+														type: 'award',
+														subjects: [{ player: m.userId }],
+														points: -1,
+														label: `-1 ${m.profile?.name ?? 'player'}`,
+													});
+												}}
+											>
+												−
+											</button>
+											<span className="score">{scoreOf(game.state, { player: m.userId })}</span>
+											<button
+												type="button"
+												className="secondary small"
+												aria-label={`Give a point to ${m.profile?.name ?? 'player'}`}
+												onClick={() => {
+													game.dispatch({
+														type: 'award',
+														subjects: [{ player: m.userId }],
+														points: 1,
+														label: `+1 ${m.profile?.name ?? 'player'}`,
+													});
+												}}
+											>
+												+
+											</button>
+										</span>
+										<button
+											type="button"
+											className="secondary small"
+											onClick={() => void setStatus(m, 'kicked')}
+										>
+											Kick
+										</button>
+										<button
+											type="button"
+											className="danger small"
+											onClick={() => {
+												if (confirmBan !== m.userId) {
+													setConfirmBan(m.userId);
+													return;
+												}
+												setConfirmBan(undefined);
+												void setStatus(m, 'banned');
+											}}
+										>
+											{confirmBan === m.userId ? 'Confirm ban' : 'Ban'}
+										</button>
+									</li>
+								);
+							})}
+						</ul>
+					)}
+				</ShowMore>
 			</section>
 
 			{!ended && (

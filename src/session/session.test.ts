@@ -167,6 +167,24 @@ describe('host and device sessions', () => {
 		expect(seen).toEqual([{ from: ALICE, promptId: 2, active: true, unsent: true }]);
 	});
 
+	it('passes page requests to the host', async () => {
+		const { host, device } = setup();
+		host.start();
+		host.setMembers([member(ALICE, 'Alice')]);
+		const seen: unknown[] = [];
+		host.onPage((p) => seen.push(p));
+		const alice = device(ALICE);
+		alice.start();
+		await advance(100);
+		alice.sendPage('scores', 2);
+		alice.sendPage('scores', null);
+		await advance(10);
+		expect(seen).toEqual([
+			{ from: ALICE, block: 'scores', page: 2 },
+			{ from: ALICE, block: 'scores', page: null },
+		]);
+	});
+
 	it('ignores messages from devices that are not members', async () => {
 		const { host, device } = setup();
 		host.start();

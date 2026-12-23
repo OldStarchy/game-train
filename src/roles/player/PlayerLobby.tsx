@@ -60,7 +60,15 @@ export function PlayerLobby({
 	const infoCards = infoBlocks.length > 0 && (
 		<div className="info-cards">
 			{infoBlocks.map((b) => (
-				<InfoBlockView key={b.id} block={b} />
+				<InfoBlockView
+					key={b.id}
+					block={b}
+					// A prompt gets the screen; standing info stays one line until tapped.
+					compact={prompt !== undefined}
+					onPage={(page) => {
+						store.current?.sendPage(b.id, page);
+					}}
+				/>
 			))}
 		</div>
 	);

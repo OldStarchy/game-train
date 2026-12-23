@@ -110,6 +110,24 @@ export function useGame(
 		save(roomId, state);
 	}, [roomId, state]);
 
+	// The page of each info block each member is looking at. View state, not
+	// game state: it isn't saved or undoable.
+	const [pages, setPages] = useState<ReadonlyMap<string, ReadonlyMap<string, number>>>(
+		() => new Map(),
+	);
+	useEffect(() => {
+		const session = store.current;
+		if (!session) return;
+		return session.onPage(({ from, block, page }) => {
+			setPages((all) => {
+				const mine = new Map(all.get(from));
+				if (page === null) mine.delete(block);
+				else mine.set(block, page);
+				return new Map(all).set(from, mine);
+			});
+		});
+	}, [store]);
+
 	// Send each member their view, only when it changed.
 	const sent = useRef(new Map<string, string>());
 	useEffect(() => {
@@ -117,7 +135,7 @@ export function useGame(
 		if (!session) return;
 		const ctx = { game: state, players };
 		for (const { userId: id } of players) {
-			const view = gameViewFor(id, ctx);
+			const view = gameViewFor(id, ctx, pages.get(id));
 			const key = JSON.stringify(view);
 			if (sent.current.get(id) === key) continue;
 			sent.current.set(id, key);
@@ -126,7 +144,7 @@ export function useGame(
 		for (const id of sent.current.keys()) {
 			if (!players.some((p) => p.userId === id)) sent.current.delete(id);
 		}
-	}, [store, state, players]);
+	}, [store, state, players, pages]);
 
 	// Broadcast scores when they change.
 	const sentScores = useRef('');

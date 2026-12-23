@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { expectConnected } from './gameNight';
 import { Given, Then, When } from './fixtures';
@@ -223,8 +223,8 @@ Then(
 	'every player sees that team {string} has {int} point(s)',
 	async ({ game }, team: string, points: number) => {
 		for (const page of game.players) {
-			const row = page.getByRole('region', { name: 'Teams' }).getByRole('row', { name: team });
-			await expect(row.getByRole('cell').nth(1)).toHaveText(String(points));
+			const board = await scoreboard(page);
+			await expect(teamRow(board, team).getByRole('cell').last()).toHaveText(String(points));
 		}
 	},
 );
@@ -314,3 +314,40 @@ When(
 		await inspector.getByRole('button', { name: 'Add entry' }).click();
 	},
 );
+
+// --- Long scoreboards ------------------------------------------------------------------
+
+/** The Teams scoreboard, opened if a prompt has folded it to one line. */
+async function scoreboard(page: Page) {
+	const board = page.getByRole('region', { name: 'Teams' });
+	const folded = board.locator('.info-summary[aria-expanded="false"]');
+	if ((await folded.count()) > 0) await folded.click();
+	return board;
+}
+
+function teamRow(board: Locator, team: string) {
+	return board
+		.locator('tbody tr')
+		.filter({ has: board.page().getByRole('cell', { name: team, exact: true }) });
+}
+
+Then(
+	'{string} sees the top {int} teams and their own team {string} below them',
+	async ({ game }, name: string, top: number, team: string) => {
+		const board = await scoreboard(game.player(name));
+		const rows = board.locator('tbody tr');
+		await expect(rows).toHaveCount(top + 1);
+		await expect(rows.last()).toHaveAttribute('aria-current', 'true');
+		await expect(rows.last().getByRole('cell', { name: team, exact: true })).toBeVisible();
+	},
+);
+
+When('{string} shows all teams', async ({ game }, name: string) => {
+	const board = await scoreboard(game.player(name));
+	await board.getByRole('button', { name: /^Show all/ }).click();
+});
+
+Then('{string} sees {int} teams on the scoreboard', async ({ game }, name: string, n: number) => {
+	const board = await scoreboard(game.player(name));
+	await expect(board.locator('tbody tr')).toHaveCount(n);
+});

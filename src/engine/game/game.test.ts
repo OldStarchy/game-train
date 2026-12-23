@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { ManualAction } from '../segments/manual';
 import {
 	gameViewFor,
+	infoBlockFor,
+	TEAM_SCORES_CARD,
+	type InfoWidget,
 	initialGameState,
 	migrateSavedGame,
 	parseSelector,
@@ -189,6 +192,8 @@ describe('queries, as each viewer sees them', () => {
 					template: "You're on team {value}",
 					columns: ['value'],
 					rows: [['red']],
+					offset: 0,
+					total: 1,
 				},
 				{
 					kind: 'info',
@@ -200,6 +205,10 @@ describe('queries, as each viewer sees them', () => {
 						['red', 0],
 						['blue', 0],
 					],
+					offset: 0,
+					total: 2,
+					ranked: true,
+					own: { index: 0, cells: ['red', 0] },
 				},
 			],
 		});
@@ -217,6 +226,72 @@ describe('queries, as each viewer sees them', () => {
 				['blue', 2],
 				['red', 0],
 			],
+		});
+	});
+
+	describe('long results', () => {
+		const many = Array.from({ length: 23 }, (_, i) => ({
+			userId: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
+			name: `P${String(i)}`,
+		}));
+		const board: InfoWidget = {
+			id: 'board',
+			title: 'Scores',
+			query: {
+				from: 'players',
+				select: ['name', 'score'],
+				defaults: { score: 0 },
+				orderBy: [{ key: 'score', dir: 'desc' }],
+			},
+			preview: 3,
+			pageSize: 10,
+		};
+		// Player i has score i, so the order is P22, P21, … P0.
+		const scored = many.reduce(
+			(s, p, i) => run(s, { type: 'award', subjects: [{ player: p.userId }], points: i }),
+			initialGameState(),
+		);
+		const qctx: QueryContext = { game: scored, players: many };
+		const me = many[2]?.userId ?? '';
+
+		it("shows a preview, and the viewer's own row wherever it falls", () => {
+			const block = infoBlockFor(board, asPlayer(me), qctx);
+			expect(block).toMatchObject({
+				rows: [
+					['P22', 22],
+					['P21', 21],
+					['P20', 20],
+				],
+				offset: 0,
+				total: 23,
+				ranked: true,
+				own: { index: 20, cells: ['P2', 2] },
+			});
+			expect(block).not.toHaveProperty('pageSize');
+		});
+
+		it('sends the page asked for, clamped to the last', () => {
+			expect(infoBlockFor(board, asPlayer(me), qctx, 1)).toMatchObject({
+				offset: 10,
+				pageSize: 10,
+				total: 23,
+			});
+			const last = infoBlockFor(board, asPlayer(me), qctx, 99);
+			expect(last).toMatchObject({ offset: 20, pageSize: 10 });
+			expect(last?.rows).toHaveLength(3);
+		});
+
+		it('pages per device', () => {
+			const game = { ...scored, layout: [board] };
+			const view = gameViewFor(me, { game, players: many }, new Map([['board', 2]]));
+			const other = gameViewFor(many[0]?.userId ?? '', { game, players: many });
+			expect(view.screen === 'layout' && view.blocks[0]).toMatchObject({ offset: 20 });
+			expect(other.screen === 'layout' && other.blocks[0]).toMatchObject({ offset: 0 });
+		});
+
+		it('marks the team a viewer is on as theirs', () => {
+			const block = infoBlockFor(TEAM_SCORES_CARD, asPlayer(B), ctx(teams()));
+			expect(block?.own).toEqual({ index: 1, cells: ['blue', 0] });
 		});
 	});
 

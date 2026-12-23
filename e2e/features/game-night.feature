@@ -90,3 +90,10 @@ Feature: Game night
     When the host makes teams "red, blue"
     And the host sets "score" of "team::blue" to "5" in the inspector
     Then every player sees that team "blue" has 5 points
+
+  Scenario: A long scoreboard shows the leaders and your own team, with the rest a tap away
+    When the host makes teams "a, b, c, d, e, f, g"
+    And the host puts "Alice" on team "g"
+    Then "Alice" sees the top 5 teams and their own team "g" below them
+    When "Alice" shows all teams
+    Then "Alice" sees 7 teams on the scoreboard

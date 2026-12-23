@@ -1,4 +1,4 @@
-import type { InfoBlock } from '../../protocol/messages';
+import { MAX_BLOCK_ROWS, type InfoBlock } from '../../protocol/messages';
 import type { UserId } from '../../protocol/topics';
 import { matchesSelector } from './selector';
 import type { DataValue, GameState } from './state';
@@ -46,8 +46,15 @@ export interface InfoWidget {
 	template?: string;
 	/** Headings for the selected columns, in order ("Team", "Points"). */
 	headings?: readonly string[];
+	/** Rows shown before "show all" (default 5). The viewer's own row is added if it's further down. */
+	preview?: number;
+	/** Rows per page once expanded (default 10). */
+	pageSize?: number;
 	query: Query;
 }
+
+export const DEFAULT_PREVIEW = 5;
+export const DEFAULT_PAGE_SIZE = 10;
 
 export interface QueryContext {
 	game: GameState;
@@ -57,10 +64,18 @@ export interface QueryContext {
 
 type Row = Record<string, DataValue>;
 
-const MAX_ROWS = 40;
+/** A result row, and whether it's the viewer's own (their player, or a tag they hold). */
+interface ResultRow {
+	row: Row;
+	own: boolean;
+}
 
 /** Evaluate a query as `viewer` sees the game. */
 export function runQuery(query: Query, viewer: Viewer, ctx: QueryContext): Row[] {
+	return evaluate(query, viewer, ctx).map((r) => r.row);
+}
+
+function evaluate(query: Query, viewer: Viewer, ctx: QueryContext): ResultRow[] {
 	const { game } = ctx;
 	const viewerTags =
 		viewer.kind === 'player' ? effectiveTags(game.tags, viewer.id) : new Set<TagName>();
@@ -97,7 +112,12 @@ export function runQuery(query: Query, viewer: Viewer, ctx: QueryContext): Row[]
 				]),
 			}));
 
-	let rows: Row[];
+	const ownTag = (t: TagName) =>
+		viewer.kind === 'player' &&
+		viewerTags.has(t) &&
+		canSeeHolding(game.tagDefs, viewer, viewerTags, viewer.id, t);
+
+	let rows: ResultRow[];
 	switch (query.from) {
 		case 'players':
 			rows = ctx.players
@@ -106,14 +126,17 @@ export function runQuery(query: Query, viewer: Viewer, ctx: QueryContext): Row[]
 						query.with === undefined ||
 						matchesSelector(query.with, { tags: visibleTagsOf(p.userId), playerId: p.userId }),
 				)
-				.map((p) => withData({ name: p.name, id: p.userId }, subjectKey({ player: p.userId })));
+				.map((p) => ({
+					row: withData({ name: p.name, id: p.userId }, subjectKey({ player: p.userId })),
+					own: viewer.kind === 'player' && viewer.id === p.userId,
+				}));
 			break;
 		case 'tags': {
 			const all = new Set<TagName>(game.tagNames);
 			for (const list of Object.values(game.tags.players)) for (const t of list) all.add(t);
 			rows = [...all]
 				.filter((t) => canSeeTag(game.tagDefs, viewer, viewerTags, t) && tagPasses(t))
-				.map(tagRow);
+				.map((t) => ({ row: tagRow(t), own: ownTag(t) }));
 			break;
 		}
 		case 'viewer-tags': {
@@ -121,7 +144,9 @@ export function runQuery(query: Query, viewer: Viewer, ctx: QueryContext): Row[]
 				rows = [];
 				break;
 			}
-			rows = [...visibleTagsOf(viewer.id)].filter(tagPasses).map(tagRow);
+			rows = [...visibleTagsOf(viewer.id)]
+				.filter(tagPasses)
+				.map((t) => ({ row: tagRow(t), own: false }));
 			break;
 		}
 	}
@@ -129,20 +154,19 @@ export function runQuery(query: Query, viewer: Viewer, ctx: QueryContext): Row[]
 	if (query.defaults) {
 		const defaults = query.defaults;
 		rows = rows.map((r) => {
-			const out = { ...r };
-			for (const [k, v] of Object.entries(defaults)) out[k] ??= v;
-			return out;
+			const row = { ...r.row };
+			for (const [k, v] of Object.entries(defaults)) row[k] ??= v;
+			return { ...r, row };
 		});
 	}
 
 	for (const { key, dir } of [...(query.orderBy ?? [])].reverse()) {
-		rows = [...rows].sort((a, b) => compare(a[key] ?? null, b[key] ?? null, dir));
+		rows = [...rows].sort((a, b) => compare(a.row[key] ?? null, b.row[key] ?? null, dir));
 	}
-	const limit = Math.min(query.limit ?? MAX_ROWS, MAX_ROWS);
-	return rows.slice(0, limit).map((r) => {
-		const out: Row = {};
-		for (const col of query.select) out[col] = r[col] ?? null;
-		return out;
+	return rows.slice(0, query.limit).map((r) => {
+		const row: Row = {};
+		for (const col of query.select) row[col] = r.row[col] ?? null;
+		return { row, own: r.own };
 	});
 }
 
@@ -156,23 +180,54 @@ function compare(a: DataValue, b: DataValue, dir: 'asc' | 'desc'): number {
 	return dir === 'desc' ? -order : order;
 }
 
-/** An info widget's block for one viewer, or null if it has nothing to show. */
+const clampRows = (n: number | undefined, fallback: number) =>
+	Math.max(1, Math.min(MAX_BLOCK_ROWS, Math.floor(n ?? fallback)));
+
+/**
+ * An info widget's block for one viewer, or null if it has nothing to show.
+ * `page` is the page the viewer asked for, or null for the preview.
+ */
 export function infoBlockFor(
 	widget: InfoWidget,
 	viewer: Viewer,
 	ctx: QueryContext,
+	page: number | null = null,
 ): InfoBlock | null {
-	const rows = runQuery(widget.query, viewer, ctx);
-	if (rows.length === 0) return null;
+	const result = evaluate(widget.query, viewer, ctx);
+	if (result.length === 0) return null;
 	const columns = [...widget.query.select];
-	return {
-		kind: 'info',
+	const cells = (r: ResultRow) => columns.map((c) => cell(r.row[c] ?? null));
+	const total = result.length;
+	const base = {
+		kind: 'info' as const,
 		id: widget.id,
 		...(widget.title !== undefined && { title: widget.title }),
 		...(widget.template !== undefined && { template: widget.template }),
 		columns,
 		...(widget.headings && { headings: widget.headings.slice(0, columns.length) }),
-		rows: rows.map((r) => columns.map((c) => cell(r[c] ?? null))),
+		total,
+	};
+	// A template shows one line, from the first row.
+	if (widget.template !== undefined) {
+		return { ...base, rows: result.slice(0, 1).map(cells), offset: 0 };
+	}
+
+	const preview = clampRows(widget.preview, DEFAULT_PREVIEW);
+	const pageSize = clampRows(widget.pageSize, DEFAULT_PAGE_SIZE);
+	const paging = page !== null && total > preview;
+	const current = paging ? Math.min(page, Math.ceil(total / pageSize) - 1) : 0;
+	const offset = current * pageSize;
+	const window = paging ? result.slice(offset, offset + pageSize) : result.slice(0, preview);
+	const ownIndex = result.findIndex((r) => r.own);
+	const own = result[ownIndex];
+
+	return {
+		...base,
+		rows: window.map(cells),
+		offset,
+		...(paging && { pageSize }),
+		...((widget.query.orderBy?.length ?? 0) > 0 && { ranked: true }),
+		...(own && { own: { index: ownIndex, cells: cells(own) } }),
 	};
 }
 

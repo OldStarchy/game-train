@@ -14,6 +14,7 @@ import {
 	type Visibility,
 } from '../../engine/game';
 import { assertNever } from '../../lib/assertNever';
+import { ShowMore } from '../../widgets/ShowMore';
 import type { PanelPlayer } from './ManualPanel';
 
 const TEAM_SCOPE = 'team';
@@ -67,83 +68,91 @@ export function TagsPanel({
 			{!hasTeams && <MakeTeams dispatch={dispatch} />}
 
 			{players.length > 0 && state.tagNames.length > 0 && (
-				<ul className="stack tag-players" aria-label="Players' tags">
-					{players.map((p) => (
-						<li key={p.userId} className="stack">
-							<div className="row">
-								<span>
-									{p.avatar ? `${p.avatar} ` : ''}
-									{p.name}
-								</span>
-								{[...scopes].map(([scope, tags]) => {
-									const current = tags.find((t) => holds(p.userId, t));
-									return (
-										<select
-											key={scope}
-											aria-label={`${scope} for ${p.name}`}
-											value={current ?? ''}
-											onChange={(e) => {
-												const next = e.target.value;
-												if (next) dispatch({ type: 'move-to', player: p.userId, tag: next });
-												else if (current)
-													dispatch({
-														type: 'tag',
-														on: { player: p.userId },
-														tag: current,
-														add: false,
-													});
+				<ShowMore items={players} limit={6} noun="players">
+					{(visible) => (
+						<ul className="stack tag-players" aria-label="Players' tags">
+							{visible.map((p) => (
+								<li key={p.userId} className="stack">
+									<div className="row">
+										<span>
+											{p.avatar ? `${p.avatar} ` : ''}
+											{p.name}
+										</span>
+										{[...scopes].map(([scope, tags]) => {
+											const current = tags.find((t) => holds(p.userId, t));
+											return (
+												<select
+													key={scope}
+													aria-label={`${scope} for ${p.name}`}
+													value={current ?? ''}
+													onChange={(e) => {
+														const next = e.target.value;
+														if (next) dispatch({ type: 'move-to', player: p.userId, tag: next });
+														else if (current)
+															dispatch({
+																type: 'tag',
+																on: { player: p.userId },
+																tag: current,
+																add: false,
+															});
+													}}
+												>
+													<option value="">No {scope}</option>
+													{tags.map((t) => (
+														<option key={t} value={t}>
+															{valueOf(t)}
+														</option>
+													))}
+												</select>
+											);
+										})}
+									</div>
+									{unscoped.length > 0 && (
+										<TagChips
+											label={`Tags for ${p.name}`}
+											tags={unscoped}
+											has={(t) => holds(p.userId, t)}
+											toggle={(t, add) => {
+												dispatch({ type: 'tag', on: { player: p.userId }, tag: t, add });
 											}}
-										>
-											<option value="">No {scope}</option>
-											{tags.map((t) => (
-												<option key={t} value={t}>
-													{valueOf(t)}
-												</option>
-											))}
-										</select>
-									);
-								})}
-							</div>
-							{unscoped.length > 0 && (
-								<TagChips
-									label={`Tags for ${p.name}`}
-									tags={unscoped}
-									has={(t) => holds(p.userId, t)}
-									toggle={(t, add) => {
-										dispatch({ type: 'tag', on: { player: p.userId }, tag: t, add });
-									}}
-								/>
-							)}
-						</li>
-					))}
-				</ul>
+										/>
+									)}
+								</li>
+							))}
+						</ul>
+					)}
+				</ShowMore>
 			)}
 
 			{state.tagNames.length > 0 && (
-				<ul className="chips" aria-label="Tags">
-					{state.tagNames.map((t) => (
-						<li key={t} className="chip static">
-							{t}{' '}
-							<span className="muted small">
-								(
-								{VISIBILITY_LABELS[
-									definitionFor(state.tagDefs, t)?.visibility ?? 'host'
-								].toLowerCase()}
-								)
-							</span>{' '}
-							<button
-								type="button"
-								className="link small"
-								aria-label={`Delete tag ${t}`}
-								onClick={() => {
-									dispatch({ type: 'delete-tag', name: t });
-								}}
-							>
-								×
-							</button>
-						</li>
-					))}
-				</ul>
+				<ShowMore items={state.tagNames} limit={16} noun="tags">
+					{(visible) => (
+						<ul className="chips" aria-label="Tags">
+							{visible.map((t) => (
+								<li key={t} className="chip static">
+									{t}{' '}
+									<span className="muted small">
+										(
+										{VISIBILITY_LABELS[
+											definitionFor(state.tagDefs, t)?.visibility ?? 'host'
+										].toLowerCase()}
+										)
+									</span>{' '}
+									<button
+										type="button"
+										className="link small"
+										aria-label={`Delete tag ${t}`}
+										onClick={() => {
+											dispatch({ type: 'delete-tag', name: t });
+										}}
+									>
+										×
+									</button>
+								</li>
+							))}
+						</ul>
+					)}
+				</ShowMore>
 			)}
 
 			<NewTag existing={state.tagNames} dispatch={dispatch} />
@@ -171,25 +180,29 @@ function TagCards({
 	return (
 		<section className="stack" aria-label={widget.title}>
 			<h3>{widget.title}</h3>
-			<ul className="tag-cards">
-				{tags.map((tag) => (
-					<li key={tag} className="card stack" aria-label={tag}>
-						<strong>{valueOf(tag)}</strong>
-						{widget.fields.map((field, i) => (
-							// Fields are positional in the widget's definition.
-							<CardFieldView
-								key={i}
-								field={field}
-								tag={tag}
-								others={others}
-								state={state}
-								dispatch={dispatch}
-								players={players}
-							/>
+			<ShowMore items={tags} limit={8} noun="cards">
+				{(visible) => (
+					<ul className="tag-cards">
+						{visible.map((tag) => (
+							<li key={tag} className="card stack" aria-label={tag}>
+								<strong>{valueOf(tag)}</strong>
+								{widget.fields.map((field, i) => (
+									// Fields are positional in the widget's definition.
+									<CardFieldView
+										key={i}
+										field={field}
+										tag={tag}
+										others={others}
+										state={state}
+										dispatch={dispatch}
+										players={players}
+									/>
+								))}
+							</li>
 						))}
-					</li>
-				))}
-			</ul>
+					</ul>
+				)}
+			</ShowMore>
 		</section>
 	);
 }
