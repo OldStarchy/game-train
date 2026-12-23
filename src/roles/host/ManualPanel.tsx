@@ -82,7 +82,11 @@ export function ManualPanel({
 	};
 	return (
 		<Panel
-			title="Game"
+			// A programme with controls of its own is run from those; this is for
+			// stepping outside it.
+			{...(state.admin.some((a) => a.kind === 'controls')
+				? { title: 'Improvise', hint: 'Show anything, any time', collapsible: true }
+				: { title: 'Game' })}
 			actions={
 				<button
 					type="button"
