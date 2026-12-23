@@ -665,6 +665,10 @@ appears (e.g. a Discord bot or Twitch extension sharing the engine).
 ```
 src/
   engine/       pure game logic. No React, DOM, network, Date.now or Math.random.
+    game/       game-level state: tags, selectors, game data, queries, views,
+                and the game reducer (rules run around host and player actions)
+    script/     rules: schemas, the editor's catalog, the evaluator and the
+                thread interpreter
     segments/   one folder per segment type
   protocol/     message and view types + Zod schemas shared by all roles
   backend/      Supabase client, auth, and typed database queries (rooms,
