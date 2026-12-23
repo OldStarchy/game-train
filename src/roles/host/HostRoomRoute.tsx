@@ -301,79 +301,81 @@ function RoomControl({
 						Add a pretend player
 					</button>
 				)}
-				<ShowMore items={snap.roster} limit={12} noun="players" pinned={(p) => !p.connected}>
-					{(visible) => (
-						<ul className="members">
-							{visible.map((p) => {
-								const m = approved.find((a) => a.userId === p.userId);
-								if (!m) return null;
-								return (
-									<li key={p.userId}>
-										<span
-											className={`dot ${p.connected ? 'online' : 'offline'}`}
-											title={p.connected ? 'Connected' : 'Not connected'}
-										/>
-										<MemberName member={m} />
-										<span className="score-controls">
+				{snap.roster.length > 0 && (
+					<ShowMore items={snap.roster} limit={12} noun="players" pinned={(p) => !p.connected}>
+						{(visible) => (
+							<ul className="members">
+								{visible.map((p) => {
+									const m = approved.find((a) => a.userId === p.userId);
+									if (!m) return null;
+									return (
+										<li key={p.userId}>
+											<span
+												className={`dot ${p.connected ? 'online' : 'offline'}`}
+												title={p.connected ? 'Connected' : 'Not connected'}
+											/>
+											<MemberName member={m} />
+											<span className="score-controls">
+												<button
+													type="button"
+													className="secondary small"
+													aria-label={`Take a point from ${m.profile?.name ?? 'player'}`}
+													onClick={() => {
+														game.dispatch({
+															type: 'award',
+															subjects: [{ player: m.userId }],
+															points: -1,
+															label: `-1 ${m.profile?.name ?? 'player'}`,
+														});
+													}}
+												>
+													−
+												</button>
+												<span className="score">{scoreOf(game.state, { player: m.userId })}</span>
+												<button
+													type="button"
+													className="secondary small"
+													aria-label={`Give a point to ${m.profile?.name ?? 'player'}`}
+													onClick={() => {
+														game.dispatch({
+															type: 'award',
+															subjects: [{ player: m.userId }],
+															points: 1,
+															label: `+1 ${m.profile?.name ?? 'player'}`,
+														});
+													}}
+												>
+													+
+												</button>
+											</span>
 											<button
 												type="button"
 												className="secondary small"
-												aria-label={`Take a point from ${m.profile?.name ?? 'player'}`}
-												onClick={() => {
-													game.dispatch({
-														type: 'award',
-														subjects: [{ player: m.userId }],
-														points: -1,
-														label: `-1 ${m.profile?.name ?? 'player'}`,
-													});
-												}}
+												onClick={() => void setStatus(m, 'kicked')}
 											>
-												−
+												Kick
 											</button>
-											<span className="score">{scoreOf(game.state, { player: m.userId })}</span>
 											<button
 												type="button"
-												className="secondary small"
-												aria-label={`Give a point to ${m.profile?.name ?? 'player'}`}
+												className="danger small"
 												onClick={() => {
-													game.dispatch({
-														type: 'award',
-														subjects: [{ player: m.userId }],
-														points: 1,
-														label: `+1 ${m.profile?.name ?? 'player'}`,
-													});
+													if (confirmBan !== m.userId) {
+														setConfirmBan(m.userId);
+														return;
+													}
+													setConfirmBan(undefined);
+													void setStatus(m, 'banned');
 												}}
 											>
-												+
+												{confirmBan === m.userId ? 'Confirm ban' : 'Ban'}
 											</button>
-										</span>
-										<button
-											type="button"
-											className="secondary small"
-											onClick={() => void setStatus(m, 'kicked')}
-										>
-											Kick
-										</button>
-										<button
-											type="button"
-											className="danger small"
-											onClick={() => {
-												if (confirmBan !== m.userId) {
-													setConfirmBan(m.userId);
-													return;
-												}
-												setConfirmBan(undefined);
-												void setStatus(m, 'banned');
-											}}
-										>
-											{confirmBan === m.userId ? 'Confirm ban' : 'Ban'}
-										</button>
-									</li>
-								);
-							})}
-						</ul>
-					)}
-				</ShowMore>
+										</li>
+									);
+								})}
+							</ul>
+						)}
+					</ShowMore>
+				)}
 			</Panel>
 
 			{!ended && <TagsPanel state={game.state} dispatch={game.dispatch} players={everyone} />}
