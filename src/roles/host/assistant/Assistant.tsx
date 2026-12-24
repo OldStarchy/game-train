@@ -5,7 +5,7 @@ import {
 	faXmark,
 } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { useEffect, useRef, useState, type SubmitEvent } from 'react';
+import { useEffect, useRef, useState, type RefObject, type SubmitEvent } from 'react';
 import { MODELS, type Mode } from '../../../assistant';
 import { Disclosure } from '../../shared/Panel';
 import { looksLikeKey } from './key';
@@ -65,6 +65,8 @@ function Sheet({
 	onClose: () => void;
 }) {
 	const end = useRef<HTMLDivElement>(null);
+	const input = useRef<HTMLTextAreaElement>(null);
+	const [text, setText] = useState('');
 	// Follow the conversation as it grows.
 	useEffect(() => {
 		end.current?.scrollIntoView({ block: 'end' });
@@ -95,7 +97,10 @@ function Sheet({
 										key={idea}
 										type="button"
 										className="secondary idea"
-										onClick={() => void a.ask(idea)}
+										onClick={() => {
+											setText(idea);
+											input.current?.focus();
+										}}
 									>
 										{idea}
 									</button>
@@ -126,7 +131,7 @@ function Sheet({
 						{a.proposal && !a.busy && <ProposalCard assistant={a} proposal={a.proposal} />}
 						<div ref={end} />
 					</div>
-					<Composer assistant={a} />
+					<Composer assistant={a} input={input} text={text} onText={setText} />
 					<Options assistant={a} mode={mode} />
 				</>
 			) : (
@@ -211,25 +216,35 @@ function ProposalCard({
 	);
 }
 
-function Composer({ assistant: a }: { assistant: ReturnType<typeof useAssistant> }) {
-	const [text, setText] = useState('');
+function Composer({
+	assistant: a,
+	input,
+	text,
+	onText,
+}: {
+	assistant: ReturnType<typeof useAssistant>;
+	input: RefObject<HTMLTextAreaElement | null>;
+	text: string;
+	onText: (text: string) => void;
+}) {
 	function submit(e?: SubmitEvent) {
 		e?.preventDefault();
 		const request = text.trim();
 		if (request === '' || a.busy) return;
-		setText('');
+		onText('');
 		void a.ask(request);
 	}
 	return (
 		<form className="assistant-ask" onSubmit={submit}>
 			<textarea
+				ref={input}
 				aria-label="Ask Claude"
 				rows={2}
 				maxLength={4000}
 				placeholder={a.proposal ? 'Ask for something different…' : 'What would you like?'}
 				value={text}
 				onChange={(e) => {
-					setText(e.target.value);
+					onText(e.target.value);
 				}}
 				onKeyDown={(e) => {
 					// On a phone, Enter is how you start a new line.

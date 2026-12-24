@@ -139,6 +139,19 @@ When('the host asks Claude {string}', async ({ game }, request: string) => {
 	await sheet.getByRole('button', { name: 'Send' }).click();
 });
 
+When('the host picks the suggestion {string}', async ({ game }, idea: string) => {
+	await assistant(game.host).getByRole('button', { name: idea }).click();
+});
+
+Then('{string} is ready to edit and send', async ({ game }, request: string) => {
+	const sheet = assistant(game.host);
+	const box = sheet.getByRole('textbox', { name: 'Ask Claude' });
+	await expect(box).toHaveValue(request);
+	await expect(box).toBeFocused();
+	// Still there to pick from, because nothing has been asked.
+	await expect(sheet.getByRole('button', { name: request })).toBeVisible();
+});
+
 Then('Claude proposes {string}', async ({ game }, change: string) => {
 	await expect(
 		assistant(game.host).getByRole('region', { name: 'Proposed changes' }).getByText(change),

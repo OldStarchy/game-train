@@ -33,3 +33,9 @@ Feature: The assistant
     When the host gives the assistant a key
     And the host asks Claude "Call it Animal quiz and welcome people"
     Then Claude proposes "Change the name"
+
+  Scenario: A suggestion can be changed before it's sent
+    Given a host has a new programme called "Draft"
+    When the host gives the assistant a key
+    And the host picks the suggestion "Write 10 new questions about animals"
+    Then "Write 10 new questions about animals" is ready to edit and send
