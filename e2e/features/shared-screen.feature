@@ -11,8 +11,7 @@ Feature: Ready-made games and shared screens
     And "Alice" can read how to play
     When the host taps "200"
     Then the TV shows "The galaxy we live in"
-    When the host taps "Open buzzers"
-    And "Bob" buzzes
+    When "Bob" buzzes
     Then the TV shows "Bob"
     When the host taps "Right"
     Then the TV shows "The Milky Way"
@@ -43,7 +42,6 @@ Feature: Ready-made games and shared screens
     And "Alice" and "Bob" have asked to join
     When the host lets everyone in
     And the host taps "100"
-    And the host taps "Open buzzers"
     And "Bob" buzzes
     And the host taps "Right"
     And the host taps "Back to the board"

@@ -124,10 +124,9 @@ describe('category board', () => {
 		table.host('200');
 		expect(table.tv).toContain('The galaxy we live in');
 		expect(table.tv).not.toContain('Milky Way');
-		// Nobody can buzz while the host is reading.
-		expect(table.phone('Ava')).toBeUndefined();
+		// The buzzers open along with the clue.
+		expect(table.phone('Ava')?.widget).toMatchObject({ kind: 'buzzer' });
 
-		table.host('Open buzzers');
 		table.buzz('Ava');
 		expect(table.tv).toContain('Ava');
 		table.host('Wrong');
@@ -151,7 +150,6 @@ describe('category board', () => {
 		table.do({ type: 'make-teams', names: ['red', 'blue'] });
 		table.do({ type: 'move-to', player: ID.Ava, tag: 'team::red' });
 		table.host('100');
-		table.host('Open buzzers');
 		table.buzz('Ava');
 		table.host('Right');
 		expect(scoreOf(table.state, { tag: 'team::red' })).toBe(100);
@@ -162,7 +160,6 @@ describe('category board', () => {
 		const table = new Table(find('category-board'));
 		table.do({ type: 'set-data', subject: 'game', key: 'deduct', value: false, label: 'x' });
 		table.host('100');
-		table.host('Open buzzers');
 		table.buzz('Ava');
 		table.host('Wrong');
 		expect(table.score('Ava')).toBe(0);

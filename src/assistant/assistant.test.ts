@@ -102,7 +102,6 @@ describe('rehearsing', () => {
 		const games: Record<string, Parameters<typeof rehearse>[2]> = {
 			'category-board': [
 				{ do: 'host', press: '200' },
-				{ do: 'host', press: 'Open buzzers' },
 				{ do: 'player', name: 'Ben', buzz: true },
 				{ do: 'host', press: 'Right' },
 			],

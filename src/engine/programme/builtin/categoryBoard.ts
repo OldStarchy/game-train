@@ -79,13 +79,13 @@ export const categoryBoard: Programme = builtin({
 	guide: {
 		host: [
 			'Open the shared screen on a TV or laptop: it shows the board, the clue and the scores.',
-			'Your own controls have the same board. Ask whoever is choosing for a category and value, and tap it.',
-			'Read the clue out loud, then tap "Open buzzers". Whoever is first shows up in your controls and on the TV.',
+			'Your own controls have the same board. Ask whoever is choosing for a category and value, and tap it. The clue goes up on the TV and the buzzers open together.',
+			'Read the clue out loud. Whoever buzzes first shows up in your controls and on the TV.',
 			'You can see the answer; tap Right or Wrong. After a wrong answer everyone else can buzz again. If nobody knows it, tap "Show the answer".',
 			'Write your own categories and clues under Content. Make teams if you want people to share a score.',
 		].join('\n\n'),
 		players:
-			'Whoever answered last right picks a category and a value from the board on the screen.\n\nThe host reads the clue. When your buzzer lights up, tap it if you know the answer. The first to buzz answers out loud.\n\nRight answers win the points; wrong ones lose them.',
+			'Whoever answered last right picks a category and a value from the board on the screen.\n\nThe clue appears and your buzzer lights up at the same time. Tap it as soon as you know the answer. The first to buzz answers out loud.\n\nRight answers win the points; wrong ones lose them.',
 	},
 	settings: [
 		{
@@ -185,13 +185,7 @@ export const categoryBoard: Programme = builtin({
 											button('wrong', t('Wrong'), { color: 'red' }),
 										),
 									],
-									[
-										show(
-											eq(g('open'), yes),
-											[text(t('Buzzers are open…'), 'normal', 'muted')],
-											[button('open', t('Open buzzers'), { color: 'blue' })],
-										),
-									],
+									[text(t('Buzzers are open…'), 'normal', 'muted')],
 								),
 								button('reveal', t('Show the answer')),
 							],
@@ -217,12 +211,8 @@ export const categoryBoard: Programme = builtin({
 			record(join(heading, t(': '), get(clue, 'clue')), { heading: true }),
 			set(given, 'asked', yes),
 			setGame('buzzed', nothing),
-			setGame('open', no),
 			setGame('revealed', no),
 			clear,
-		]),
-		rule('open', 'Open the buzzers', onControl('open'), [
-			setGame('open', yes),
 			{
 				do: 'show',
 				widget: { kind: 'buzzer', label: heading },
@@ -239,7 +229,6 @@ export const categoryBoard: Programme = builtin({
 				add(side(g('buzzed')), 'score', get(clue, 'value')),
 				record(join(name(g('buzzed')), t(' was right: '), get(clue, 'answer'))),
 				setGame('revealed', yes),
-				setGame('open', no),
 				clear,
 			],
 			[and(onScreen, known(g('buzzed')))],
@@ -262,7 +251,6 @@ export const categoryBoard: Programme = builtin({
 			record(join(t('Nobody got it: '), get(clue, 'answer'))),
 			setGame('revealed', yes),
 			setGame('buzzed', nothing),
-			setGame('open', no),
 			clear,
 		]),
 		rule('back', 'Back to the board', onControl('back'), [
