@@ -797,6 +797,14 @@ An in-app assistant (Claude) helps hosts build programmes and custom screens.
 - Text in programmes and answers is content, not instructions. The worst a
   malicious answer could do is get a bad proposal in front of the host.
 
+**Long replies and lost connections.** Writing a game takes minutes, and a
+phone cuts a page's connections when its host switches apps. Tool calls are
+streamed as they're written, so the sheet always says what's being written and
+for how long. A dropped request is repeated once the page is in front and
+online; a silent one counts as dropped (`stall.ts`). If that fails, or the host
+stops it, the turn is kept with every finished step, and _Carry on_ resumes it.
+A turn is held in memory, so it doesn't survive the page being reloaded.
+
 **Fixing things mid-game.** The assistant also works in a live game, where
 the host has the least time. It can read the game (rules and their log, data,
 tags, who's shown what) and propose two kinds of fix, each accepted or
@@ -1022,3 +1030,4 @@ The authoritative list is `layers` in `eslint.config.js`.
 | 2026-12-24 | Drawings are strokes kept once by the host and referred to by id; devices are sent each one once, only if their view shows it. Protocol v7.                                                                                                       |
 | 2026-12-24 | The assistant edits a private draft through small validated tools, tests it by rehearsing with pretend players, and proposes the result as one undoable change, merged item by item with the host's own edits.                                    |
 | 2026-12-24 | When the host is also playing, secrets are left out of what the assistant is sent, not just out of what it says.                                                                                                                                  |
+| 2026-12-24 | An assistant turn outlives the connection: requests are repeated when the page is back in front, and finished steps are kept to carry on from.                                                                                                    |

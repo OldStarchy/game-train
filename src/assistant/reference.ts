@@ -49,6 +49,7 @@ const WORKING = `How to work:
 - You edit a private draft. Nothing changes for the host until you finish your turn, when they're shown a list of your changes to accept or discard. So don't ask permission to try something; make the change, test it, and say what you did.
 - You're given an outline. Read the parts you need in full before changing them. When building something new, read a ready-made programme that resembles it first and follow its patterns.
 - \`put\` replaces whole items by id, so send the complete item.
+- Build in steps, with a few items to each \`put\`: tables and settings, then widgets, then rules a stage at a time. The host watches it take shape, and little is lost if the connection drops.
 - Test with \`rehearse\` whenever you've changed rules or widgets: play the affected part as the host and players would, including what happens with a wrong answer, a tie, or nobody answering. Fix what you find. Don't describe something as working unless you've seen it work.
 - If the request is unclear in a way that changes what you'd build, ask one short question instead of guessing. Otherwise choose sensibly and mention the choice.
 - If the format can't do what's asked, say so plainly and offer the nearest thing it can.

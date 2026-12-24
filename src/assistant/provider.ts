@@ -17,6 +17,8 @@ export interface AiRequest {
 	signal: AbortSignal;
 	/** Called with the reply so far as it's written. */
 	onText: (soFar: string) => void;
+	/** Called as a tool call is written, with as much of its input as there is. */
+	onToolInput: (tool: string, soFar: unknown) => void;
 }
 
 /** Models to choose from. Prices are US dollars per million tokens. */
@@ -45,12 +47,18 @@ export function costOf(model: ModelId, usage: Anthropic.Usage): number {
 	);
 }
 
+/**
+ * What went wrong: the key was refused, so another is needed; the connection
+ * was lost or Anthropic had a hiccup, so the same request is worth repeating;
+ * Claude won't do it, so repeating it is pointless; or anything else.
+ */
+export type AiProblem = 'bad-key' | 'dropped' | 'declined' | 'other';
+
 /** Something went wrong that the host can understand or do something about. */
 export class AiError extends Error {
 	constructor(
 		message: string,
-		/** The key was refused, so another is needed. */
-		readonly badKey = false,
+		readonly problem: AiProblem = 'other',
 	) {
 		super(message);
 	}

@@ -25,3 +25,11 @@ Feature: The assistant
     Then Claude proposes "Set player:Bob score to 7"
     When the host accepts the changes
     Then every player sees that "Bob" has 7 points
+
+  Scenario: Claude carries on after the connection drops
+    Given a host has a new programme called "Draft"
+    And Claude will rename the programme to "Animal quiz" and add a rule "Welcome"
+    And the connection to Claude drops once
+    When the host gives the assistant a key
+    And the host asks Claude "Call it Animal quiz and welcome people"
+    Then Claude proposes "Change the name"

@@ -2240,3 +2240,11 @@ textarea.json {
 .assistant label > :is(input:not([type='checkbox']), select) {
 	width: 100%;
 }
+
+.working {
+	overflow-wrap: anywhere;
+}
+
+.elapsed {
+	font-variant-numeric: tabular-nums;
+}

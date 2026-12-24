@@ -102,6 +102,17 @@ export function toolsFor(mode: Mode): Anthropic.Tool[] {
 	];
 }
 
+/** Which item is being written, from input that may be only partly there. */
+function latestItem(input: unknown): string {
+	const items = z.object({ items: z.array(z.unknown()) }).safeParse(input).data?.items ?? [];
+	const names = items.flatMap((item) => {
+		const name = z.object({ name: z.string().min(1) }).safeParse(item).data?.name;
+		return name === undefined ? [] : [name];
+	});
+	const last = names.at(-1);
+	return last === undefined ? '' : ` (${String(names.length)}): ${last}`;
+}
+
 /** What the host sees while a tool runs. */
 export function activityFor(name: string, input: unknown): string {
 	const part = z.object({ part: z.string() }).safeParse(input).data?.part;
@@ -112,7 +123,7 @@ export function activityFor(name: string, input: unknown): string {
 		case 'read_example':
 			return 'Looking at a ready-made game';
 		case 'put':
-			return `Writing ${words}`;
+			return `Writing ${words}${latestItem(input)}`;
 		case 'remove':
 			return `Removing ${words}`;
 		case 'reorder':

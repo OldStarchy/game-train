@@ -3,13 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { reduceGame, scoreOf, type GameState } from '../engine/game';
 import { BUILT_IN, stateFromProgramme, type Programme } from '../engine/programme';
 import { warningsIn } from './check';
-import { runTurn, type TurnOptions } from './chat';
+import { runTurn, startTurn, type TurnOptions, type TurnStart } from './chat';
 import { listChanges, mergeChanges, outline } from './draft';
 import { describeGame, toHostFixes } from './live';
-import type { AiProvider } from './provider';
+import { AiError, type AiProvider } from './provider';
 import { systemPrompt } from './reference';
 import { rehearse } from './rehearse';
-import { toolsFor, Workspace } from './tools';
+import { activityFor, toolsFor, Workspace } from './tools';
 
 function builtIn(id: string): Programme {
 	const found = BUILT_IN.find((b) => b.id === id);
@@ -215,17 +215,23 @@ describe('the conversation', () => {
 		provider,
 		model: 'claude-opus-5-6',
 		mode: 'programme',
-		messages: [],
-		request: 'Rename it',
-		current: quiz,
-		pending: null,
-		game: () => null,
 		signal: new AbortController().signal,
 		onText: () => undefined,
 		onTextDone: () => undefined,
 		onActivity: () => undefined,
 		onCost: () => undefined,
+		untilReconnected: () => Promise.resolve(),
 	});
+	const start = (o: Partial<TurnStart> = {}) =>
+		startTurn({
+			mode: 'programme',
+			messages: [],
+			request: 'Rename it',
+			current: quiz,
+			pending: null,
+			game: () => null,
+			...o,
+		});
 
 	it('works on the draft until done, telling Claude what went wrong', async () => {
 		const { provider, seen } = scripted(
@@ -234,7 +240,7 @@ describe('the conversation', () => {
 			say('Renamed it.'),
 		);
 		let cost = 0;
-		const result = await runTurn({ ...options(provider), onCost: (d) => (cost += d) });
+		const result = await runTurn({ ...options(provider), onCost: (d) => (cost += d) }, start());
 		expect(result.proposal?.changes.map((c) => c.text)).toEqual(['Change the name']);
 		expect(result.proposal?.draft.name).toBe('Pub quiz');
 		expect(quiz.name).toBe('Quiz night');
@@ -245,13 +251,12 @@ describe('the conversation', () => {
 
 	it('carries on from changes not yet accepted', async () => {
 		const first = scripted(use('set_fields', { name: 'A' }), say('Done.'));
-		const one = await runTurn(options(first.provider));
+		const one = await runTurn(options(first.provider), start());
 		const second = scripted(use('set_fields', { description: 'B' }), say('Done.'));
-		const two = await runTurn({
-			...options(second.provider),
-			messages: one.messages,
-			pending: one.proposal,
-		});
+		const two = await runTurn(
+			options(second.provider),
+			start({ messages: one.messages, pending: one.proposal }),
+		);
 		expect(two.proposal?.changes.map((c) => c.text)).toEqual([
 			'Change the name',
 			'Change the description',
@@ -260,9 +265,59 @@ describe('the conversation', () => {
 		expect(second.seen[0]?.slice(0, one.messages.length)).toEqual(one.messages);
 	});
 
+	/** Drops the connection on the given requests, counted from 1. */
+	function dropping(provider: AiProvider, drops: (n: number) => boolean): AiProvider {
+		let n = 0;
+		return {
+			send: (request) =>
+				drops(++n) ? Promise.reject(new AiError('Gone.', 'dropped')) : provider.send(request),
+		};
+	}
+
+	it('repeats a request when the connection drops', async () => {
+		const { provider, seen } = scripted(use('set_fields', { name: 'A' }), say('Done.'));
+		const waits: number[] = [];
+		const result = await runTurn(
+			{
+				...options(dropping(provider, (n) => n === 2 || n === 3)),
+				untilReconnected: (attempt) => {
+					waits.push(attempt);
+					return Promise.resolve();
+				},
+			},
+			start(),
+		);
+		expect(waits).toEqual([1, 2]);
+		expect(seen).toHaveLength(2);
+		expect(result.proposal?.draft.name).toBe('A');
+	});
+
+	it('can be carried on with after giving up, without redoing what was finished', async () => {
+		const { provider, seen } = scripted(use('set_fields', { name: 'A' }), say('Done.'));
+		const turn = start();
+		await expect(runTurn(options(dropping(provider, (n) => n > 1)), turn)).rejects.toThrow('Gone.');
+		const result = await runTurn(options(provider), turn);
+		expect(seen).toHaveLength(2);
+		expect(result.proposal?.draft.name).toBe('A');
+	});
+
+	it('asks for smaller steps when a reply is cut short', async () => {
+		const long = { ...use('set_fields', { name: 'Half' }), stop_reason: 'max_tokens' as const };
+		const { provider, seen } = scripted(long, say('Done.'));
+		const result = await runTurn(options(provider), start());
+		expect(JSON.stringify(seen[1]?.at(-1))).toContain('Do less in each step');
+		expect(result.proposal).toBeNull();
+	});
+
+	it('says which item is being written, from what has arrived so far', () => {
+		expect(activityFor('put', {})).toBe('Writing things');
+		const items = [{ id: 'a', name: 'Draw' }, { id: 'b', name: 'Vote' }, { id: 'c' }];
+		expect(activityFor('put', { part: 'rules', items })).toBe('Writing rules (2): Vote');
+	});
+
 	it('proposes nothing when only a question was answered', async () => {
 		const { provider } = scripted(say('Eight questions.'));
-		expect((await runTurn(options(provider))).proposal).toBeNull();
+		expect((await runTurn(options(provider), start())).proposal).toBeNull();
 	});
 });
 

@@ -114,9 +114,14 @@ function Sheet({
 						))}
 						{a.writing && <p className="said said-claude">{a.writing}</p>}
 						{a.busy && (
-							<p className="muted small" role="status">
-								{a.activity}…
+							<p className="muted small working">
+								<span role="status">{a.activity}…</span> <Elapsed />
 							</p>
+						)}
+						{a.canCarryOn && (
+							<button type="button" className="secondary" onClick={a.carryOn}>
+								Carry on
+							</button>
 						)}
 						{a.proposal && !a.busy && <ProposalCard assistant={a} proposal={a.proposal} />}
 						<div ref={end} />
@@ -128,6 +133,25 @@ function Sheet({
 				<KeyForm onKey={a.setKey} lastError={a.lines.findLast((l) => l.from === 'error')?.text} />
 			)}
 		</section>
+	);
+}
+
+/** How long since this appeared, so it's clear that something's still happening. */
+function Elapsed() {
+	const [seconds, setSeconds] = useState(0);
+	useEffect(() => {
+		const start = Date.now();
+		const timer = setInterval(() => {
+			setSeconds(Math.floor((Date.now() - start) / 1000));
+		}, 1000);
+		return () => {
+			clearInterval(timer);
+		};
+	}, []);
+	return (
+		<span className="elapsed" aria-hidden="true">
+			{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
+		</span>
 	);
 }
 

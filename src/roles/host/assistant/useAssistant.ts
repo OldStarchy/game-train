@@ -6,14 +6,18 @@ import {
 	MODELS,
 	ownKeyProvider,
 	runTurn,
+	startTurn,
 	type GameFix,
 	type Mode,
 	type ModelId,
 	type Proposal,
+	type Turn,
 } from '../../../assistant';
+import { useWakeLock } from '../../../app/hooks/useWakeLock';
 import type { GameState } from '../../../engine/game';
 import type { Programme } from '../../../engine/programme';
 import { loadHideSecrets, loadKey, loadModel, storeHideSecrets, storeKey, storeModel } from './key';
+import { untilReconnected } from './untilReconnected';
 
 export interface AssistantOptions {
 	mode: Mode;
@@ -30,7 +34,7 @@ export interface Line {
 	text: string;
 }
 
-type Messages = Parameters<typeof runTurn>[0]['messages'];
+type Messages = Turn['messages'];
 
 const isModel = (m: string | null): m is ModelId => m !== null && m in MODELS;
 
@@ -52,11 +56,15 @@ export function useAssistant(options: AssistantOptions) {
 	const [activity, setActivity] = useState<string | null>(null);
 	const [busy, setBusy] = useState(false);
 	const [proposal, setProposal] = useState<Proposal | null>(null);
+	/** A request that was stopped or cut off, with what was finished of it. */
+	const [unfinished, setUnfinished] = useState<Turn | null>(null);
 	const [spent, setSpent] = useState(0);
 	const messages = useRef<Messages>([]);
 	/** What became of the last proposal, to mention with the next request. */
 	const news = useRef('');
 	const abort = useRef<AbortController | null>(null);
+	// A screen that turns off cuts the connection.
+	useWakeLock(busy);
 	useEffect(
 		() => () => {
 			abort.current?.abort();
@@ -69,47 +77,65 @@ export function useAssistant(options: AssistantOptions) {
 	};
 
 	async function ask(request: string) {
+		if (busy) return;
+		say({ from: 'host', text: request });
+		const { mode, current } = latest.current;
+		let turn = unfinished;
+		if (turn) turn.messages.push({ role: 'user', content: request });
+		else
+			turn = startTurn({
+				mode,
+				messages: messages.current,
+				request: `${news.current}${request}`,
+				current,
+				pending: proposal,
+				game,
+			});
+		await work(turn);
+	}
+
+	const game = () => {
+		const state = latest.current.game;
+		return state ? { state, hideSecrets } : null;
+	};
+
+	async function work(turn: Turn) {
 		if (apiKey === null || busy) return;
 		const controller = new AbortController();
 		abort.current = controller;
-		say({ from: 'host', text: request });
+		setUnfinished(null);
 		setBusy(true);
-		setActivity('Thinking');
-		const note = news.current;
 		try {
-			const { mode, current } = latest.current;
-			const result = await runTurn({
-				provider: ownKeyProvider(apiKey),
-				model,
-				mode,
-				messages: messages.current,
-				request: `${note}${request}`,
-				current,
-				pending: proposal,
-				game: () => {
-					const state = latest.current.game;
-					return state ? { state, hideSecrets } : null;
+			const result = await runTurn(
+				{
+					provider: ownKeyProvider(apiKey),
+					model,
+					mode: latest.current.mode,
+					signal: controller.signal,
+					onText: setWriting,
+					onTextDone: (text) => {
+						setWriting('');
+						say({ from: 'claude', text });
+					},
+					onActivity: setActivity,
+					onCost: (dollars) => {
+						setSpent((s) => s + dollars);
+					},
+					untilReconnected: (attempt) => untilReconnected(attempt, controller.signal),
 				},
-				signal: controller.signal,
-				onText: setWriting,
-				onTextDone: (text) => {
-					setWriting('');
-					say({ from: 'claude', text });
-				},
-				onActivity: setActivity,
-				onCost: (dollars) => {
-					setSpent((s) => s + dollars);
-				},
-			});
+				turn,
+			);
 			messages.current = result.messages;
 			news.current = '';
 			setProposal(result.proposal);
 		} catch (e) {
-			// The turn never happened, as far as the conversation goes: what was
-			// proposed before it still stands.
+			const problem = e instanceof AiError ? e.problem : 'other';
+			// What was finished is kept to carry on from. A declined request never
+			// happened, as far as the conversation goes.
+			if (problem !== 'declined') setUnfinished(turn);
 			if (controller.signal.aborted) say({ from: 'app', text: 'Stopped. Nothing was changed.' });
 			else {
-				if (e instanceof AiError && e.badKey) {
+				if (problem === 'bad-key') {
 					setApiKey(null);
 					storeKey(null);
 				}
@@ -125,6 +151,14 @@ export function useAssistant(options: AssistantOptions) {
 			abort.current = null;
 		}
 	}
+
+	const forget = () => {
+		messages.current = [];
+		news.current = '';
+		setLines([]);
+		setProposal(null);
+		setUnfinished(null);
+	};
 
 	return {
 		hasKey: apiKey !== null,
@@ -143,12 +177,7 @@ export function useAssistant(options: AssistantOptions) {
 			setHideSecrets(hide);
 			storeHideSecrets(hide);
 			// What was already read can't be unread.
-			if (hide) {
-				messages.current = [];
-				news.current = '';
-				setLines([]);
-				setProposal(null);
-			}
+			if (hide) forget();
 		},
 		lines,
 		writing,
@@ -157,11 +186,11 @@ export function useAssistant(options: AssistantOptions) {
 		spent,
 		ask,
 		stop: () => abort.current?.abort(),
-		startAgain: () => {
-			messages.current = [];
-			news.current = '';
-			setLines([]);
-			setProposal(null);
+		startAgain: forget,
+		/** Whether the last request was cut short, and can be carried on with. */
+		canCarryOn: unfinished !== null && !busy,
+		carryOn: () => {
+			if (unfinished) void work(unfinished);
 		},
 		proposal,
 		accept: () => {

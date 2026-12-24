@@ -102,6 +102,17 @@ Given(
 	},
 );
 
+Given('the connection to Claude drops once', async ({ game }) => {
+	// Added last, so it's asked first; the scripted replies answer after that.
+	await game.host.route(
+		'https://api.anthropic.com/**',
+		(route) => route.abort('internetdisconnected'),
+		{
+			times: 4,
+		},
+	);
+});
+
 Given('Claude will give {string} {int} points', async ({ game }, name: string, value: number) => {
 	const fixes = [{ do: 'set', of: `player:${name}`, key: 'score', value }];
 	await script(game.host, [
