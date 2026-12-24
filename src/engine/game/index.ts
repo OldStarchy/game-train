@@ -12,6 +12,7 @@ export {
 	scriptHost,
 	type GameAction,
 	type GameContext,
+	type HostFix,
 	type ProgrammeChange,
 } from './play';
 export { playerMatches, scoreOf, type CoreAction } from './reducer';

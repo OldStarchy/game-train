@@ -778,11 +778,24 @@ with a case for every kind, so the assistant and the log can use it too.
 
 An in-app assistant (Claude) helps hosts build programmes and custom screens.
 
-**Programme editing.** The assistant gets tools whose inputs are the
-programme's own Zod schemas exported as JSON Schema, and it produces
-a new version of the programme. Every proposed change goes through the same
-validation as a hand-made edit, then the host previews the diff and accepts or
-rejects it. The assistant can't produce a programme the engine can't run.
+**How it works** (`src/assistant`, a layer of its own above the engine).
+
+- Claude works on a **private draft**. Its tools each make one valid edit or
+  refuse with the reason: read or put items of a part by id, add rows, set
+  fields. Names that lead nowhere are pointed out. Nothing reaches the
+  programme until the host accepts the **proposal**: a list of the changes,
+  with changed rules in pseudo-code. Accepting is one undoable edit.
+- It **tests its own work**: `rehearse` plays the draft with pretend players by
+  pressing the buttons on their screens, and reports in words what the host,
+  the shared screen and every phone show, with any rule errors.
+- The host can go on editing meanwhile. Accepting merges item by item: only
+  what Claude changed is replaced.
+- What it knows of the format is **the source that defines it** (the schema
+  files, imported as text), so the reference can't fall out of date. It's
+  given an outline of the programme with each request and reads parts when it
+  needs them; ready-made programmes are its examples.
+- Text in programmes and answers is content, not instructions. The worst a
+  malicious answer could do is get a bad proposal in front of the host.
 
 **Fixing things mid-game.** The assistant also works in a live game, where
 the host has the least time. It can read the game (rules and their log, data,
@@ -795,8 +808,10 @@ rejected by the host and then undone like the host's own:
   host actions, applied together as one step in the play history.
 
 It never plays for anyone or acts unasked. Reading a live game means reading
-its secrets, so in a game where the host is also playing it says that a
-question touches on something hidden before answering it.
+its secrets, so a host who's also playing can switch on "I'm playing too".
+Then secret tags, players' data other than scores, private messages and
+answers still coming in are left out of what Claude is sent, rather than
+trusting it not to mention them. The rules themselves are still readable.
 
 **Custom widgets.** The assistant writes them as the element trees described
 in "Custom widgets" above: data, validated like the rest of a programme. If
@@ -812,8 +827,9 @@ needs it.
   (the API supports browser requests when explicitly opted in). The host pays
   for their own usage; there's no infrastructure. The key is never included in
   programmes, exports, snapshots or anything sent over Realtime, and the app
-  ships a strict Content Security Policy limiting where scripts can load from
-  and where requests can go.
+  ships a strict Content Security Policy (`vite.config.ts`) limiting where
+  scripts can load from and where requests can go. The official SDK makes the
+  requests and is loaded only when first used.
 - **Copy/paste fallback.** "Copy prompt and schema" for use in any chat app,
   then paste the result back; it's validated like any other edit.
 - **Shared key (wanted, not built).** A key owner (the site owner, to start
@@ -1004,3 +1020,5 @@ The authoritative list is `layers` in `eslint.config.js`.
 | 2026-12-24 | The AI assistant works in live games too: fixes to the setup are steps in the setup history, fixes to the game are host actions in the play history.                                                                                              |
 | 2026-12-24 | The recap is a history of lines written as things happen, by the engine and by rules, rather than a replay: a replay would need every version of the setup and wouldn't say what mattered. Programme schema v3, saved state v6.                   |
 | 2026-12-24 | Drawings are strokes kept once by the host and referred to by id; devices are sent each one once, only if their view shows it. Protocol v7.                                                                                                       |
+| 2026-12-24 | The assistant edits a private draft through small validated tools, tests it by rehearsing with pretend players, and proposes the result as one undoable change, merged item by item with the host's own edits.                                    |
+| 2026-12-24 | When the host is also playing, secrets are left out of what the assistant is sent, not just out of what it says.                                                                                                                                  |

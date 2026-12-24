@@ -50,26 +50,26 @@ _I want to take part in this group activity even though I've never seen this app
 
 _I want to play or host a game, but I don't want to get caught up in the details._
 
-| Story                                                                                        | Status  | Notes                                                                                                                     |
-| -------------------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Host a well-known game type (quiz night, Price is Right, Jeopardy-style) without building it | Done    | Quiz night, Category board, Closest wins, Draw and vote.                                                                  |
-| The app "just works" the way I'd expect                                                      | Partly  | Ongoing. Test with people who haven't seen it.                                                                            |
-| Not too many options; good defaults                                                          | Partly  | Ready-made games have a few settings and one panel of controls. The room page still shows the advanced panels below them. |
-| Use an AI to help make complex changes to a programme                                        | Not yet | Bring-your-own-key assistant (design: "AI-assisted authoring").                                                           |
-| Vibe-code programmes from scratch when nothing does what I want                              | Not yet | Same assistant, starting from a description.                                                                              |
+| Story                                                                                        | Status | Notes                                                                                                                     |
+| -------------------------------------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------- |
+| Host a well-known game type (quiz night, Price is Right, Jeopardy-style) without building it | Done   | Quiz night, Category board, Closest wins, Draw and vote.                                                                  |
+| The app "just works" the way I'd expect                                                      | Partly | Ongoing. Test with people who haven't seen it.                                                                            |
+| Not too many options; good defaults                                                          | Partly | Ready-made games have a few settings and one panel of controls. The room page still shows the advanced panels below them. |
+| Use an AI to help make complex changes to a programme                                        | Done   | The assistant, with the host's own Claude key.                                                                            |
+| Vibe-code programmes from scratch when nothing does what I want                              | Done   | The same assistant, starting from a description.                                                                          |
 
 ## Integrated LLM assistant
 
 _I want to help users achieve their goals by acting on their behalf._
 
-| Story                                                                                             | Status  | Notes                                                                                                                                       |
-| ------------------------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Documentation about the app to reference when answering questions or fulfilling requests          | Not yet | The same generated reference as the user guide, in a form for tools.                                                                        |
-| An easy API that doesn't muddy my context                                                         | Not yet | Small editing tools that each produce the next version; read the programme as summaries and look up details on demand, not as one big JSON. |
-| Keep track of the user's requests so I don't forget earlier ones                                  | Not yet | Notes attached to a programme: what was asked, what's done.                                                                                 |
-| Descriptions of pre-made programmes, to suggest one or start from it                              | Partly  | They exist; the assistant doesn't yet.                                                                                                      |
-| Snapshots of the programme to revert changes that went wrong                                      | Partly  | Versions exist; the assistant doesn't yet.                                                                                                  |
-| Help fix things while a game is being played: a broken widget or rule, or a score that went wrong | Not yet | Setup fixes and game fixes, each accepted by the host and undoable (design: "Fixing things mid-game").                                      |
+| Story                                                                                             | Status | Notes                                                                                         |
+| ------------------------------------------------------------------------------------------------- | ------ | --------------------------------------------------------------------------------------------- |
+| Documentation about the app to reference when answering questions or fulfilling requests          | Done   | The schema source itself, comments and all, plus how games work.                              |
+| An easy API that doesn't muddy my context                                                         | Done   | An outline with each request, small editing tools, and a rehearsal to test with.              |
+| Keep track of the user's requests so I don't forget earlier ones                                  | Partly | Within a conversation, which ends when the page closes. Notes kept with a programme: not yet. |
+| Descriptions of pre-made programmes, to suggest one or start from it                              | Done   | Listed for the assistant, which can read any of them.                                         |
+| Snapshots of the programme to revert changes that went wrong                                      | Done   | Changes are proposed, then undoable; versions with every save.                                |
+| Help fix things while a game is being played: a broken widget or rule, or a score that went wrong | Done   | Setup fixes and game fixes, each accepted by the host and undoable.                           |
 
 ## Key owner
 
@@ -97,7 +97,6 @@ is by how many stories each unblocks and how much later work depends on it.
 6. **Sharing.** Share links (a read-only copy anyone with the link can
    import), then a public gallery, which needs the terms-of-use page and
    moderation.
-7. **AI assistant**, in the programme editor and in live games. Generated reference docs, editing tools,
-   per-programme request notes, built-in programmes as starting points,
-   revisions to roll back. Keys: bring your own, or a key owner's shared
-   key used through the server, for users they've granted it to.
+7. **AI assistant**, in the programme editor and in live games. Done with the host's own
+   key. Left: a shared key behind a server with per-user grants, and notes kept with a
+   programme.

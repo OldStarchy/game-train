@@ -9,13 +9,24 @@ import tseslint from 'typescript-eslint';
  * Each entry lists the src/ layers a layer must NOT import from.
  */
 const layers = {
-	engine: ['backend', 'transport', 'session', 'widgets', 'roles', 'app'],
-	protocol: ['engine', 'backend', 'transport', 'session', 'widgets', 'roles', 'app'],
-	backend: ['engine', 'transport', 'session', 'widgets', 'roles', 'app'],
-	transport: ['engine', 'backend', 'session', 'widgets', 'roles', 'app'],
-	session: ['engine', 'backend', 'widgets', 'roles', 'app'],
-	widgets: ['engine', 'backend', 'transport', 'session', 'roles', 'app'],
-	lib: ['engine', 'protocol', 'backend', 'transport', 'session', 'widgets', 'roles', 'app'],
+	engine: ['assistant', 'backend', 'transport', 'session', 'widgets', 'roles', 'app'],
+	protocol: ['assistant', 'engine', 'backend', 'transport', 'session', 'widgets', 'roles', 'app'],
+	backend: ['assistant', 'engine', 'transport', 'session', 'widgets', 'roles', 'app'],
+	transport: ['assistant', 'engine', 'backend', 'session', 'widgets', 'roles', 'app'],
+	session: ['assistant', 'engine', 'backend', 'widgets', 'roles', 'app'],
+	widgets: ['assistant', 'engine', 'backend', 'transport', 'session', 'roles', 'app'],
+	assistant: ['backend', 'transport', 'session', 'widgets', 'roles', 'app'],
+	lib: [
+		'assistant',
+		'engine',
+		'protocol',
+		'backend',
+		'transport',
+		'session',
+		'widgets',
+		'roles',
+		'app',
+	],
 };
 
 const boundaryConfigs = Object.entries(layers).map(([layer, forbidden]) => ({

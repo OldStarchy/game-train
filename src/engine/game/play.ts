@@ -58,12 +58,22 @@ export type GameAction =
 	| { type: 'edit-programme'; change: ProgrammeChange }
 	/** The host used a control in one of the programme's widgets. */
 	| { type: 'use-control'; widget: string; id: string; value?: string }
+	/** Several host actions as one step to undo: what the assistant proposes to a live game. */
+	| { type: 'fix'; label: string; actions: readonly HostFix[] }
 	/** Show everyone the recap (at a page, on shared screens), or put it away. */
 	| { type: 'recap'; show: boolean; page?: number }
 	/** Leave a line out of the recap, or put it back. */
 	| { type: 'omit'; entry: number; omit: boolean }
 	/** Start the history again, for a new game with the same people. */
 	| { type: 'clear-history' };
+
+/** What a host can do to a game directly, short of undoing or answering for players. */
+export type HostFix =
+	| Exclude<CoreAction, { type: 'undo' | 'manual' }>
+	| {
+			type: 'manual';
+			action: Extract<ManualAction, { type: 'push' | 'clear' | 'lock' | 'rearm' }>;
+	  };
 
 export type ProgrammeChange = Partial<
 	Pick<
@@ -384,6 +394,7 @@ export function reduceSetup(state: GameState, action: GameAction, ctx: ReducerCo
 		case 'press':
 		case 'tick':
 		case 'use-control':
+		case 'fix':
 		case 'recap':
 		case 'omit':
 		case 'clear-history':
@@ -497,6 +508,13 @@ function react(
 			if (!use) return { state };
 			next = snapshot(state, use.label.slice(0, 30) || use.name);
 			events.push({ on: 'control', player: null, name: use.name, value: use.value });
+			break;
+		}
+		case 'fix': {
+			const start = snapshot(state, action.label);
+			next = start;
+			for (const fix of action.actions)
+				next = { ...reduceCore(next, fix, ctx).state, undo: start.undo };
 			break;
 		}
 		case 'press': {

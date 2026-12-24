@@ -22,7 +22,7 @@ const KeySchema = z
 	.max(40)
 	.regex(/^[a-z0-9][a-z0-9_-]*$/, 'Keys are lowercase letters, digits, - and _');
 
-const TableSchema: z.ZodType<Table> = z
+export const TableSchema: z.ZodType<Table> = z
 	.object({
 		id: KeySchema,
 		name: z.string().min(1).max(80),

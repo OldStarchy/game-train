@@ -15,7 +15,7 @@ export interface Setting {
 	type: SettingType;
 }
 
-const SettingSchema: z.ZodType<Setting> = z.object({
+export const SettingSchema: z.ZodType<Setting> = z.object({
 	key: z
 		.string()
 		.min(1)

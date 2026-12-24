@@ -2105,3 +2105,138 @@ textarea.json {
 .recap-panel .recap-body .picture {
 	max-width: 8rem;
 }
+
+/* The assistant: a button that floats over the page, and a sheet: the whole
+   screen on a phone, down the side on anything wider. */
+
+.ask-claude {
+	position: fixed;
+	right: max(1rem, env(safe-area-inset-right));
+	bottom: max(1rem, env(safe-area-inset-bottom));
+	z-index: 20;
+	border-radius: 999px;
+	padding: 0.7rem 1.1rem;
+	box-shadow: 0 4px 18px rgb(0 0 0 / 0.5);
+}
+
+/* Room to scroll the last panel clear of the button. */
+.page:has(.ask-claude) {
+	padding-bottom: 6rem;
+}
+
+.assistant {
+	position: fixed;
+	inset: 0;
+	z-index: 30;
+	display: grid;
+	grid-template-rows: auto minmax(0, 1fr) auto auto;
+	background: var(--bg);
+}
+
+@media (min-width: 52rem) {
+	.assistant {
+		left: auto;
+		width: 26rem;
+		border-left: 1px solid var(--border);
+	}
+}
+
+.assistant-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 0.75rem 1rem;
+	background: var(--surface);
+	border-bottom: 1px solid var(--border);
+}
+
+.assistant-talk {
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	padding: 1rem;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	align-content: start;
+	gap: 0.75rem;
+}
+
+.idea {
+	text-align: left;
+	font-weight: 400;
+}
+
+.said {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.said-host {
+	justify-self: end;
+	max-width: 85%;
+	background: var(--surface-2);
+	border-radius: 1rem 1rem 0.25rem;
+	padding: 0.6rem 0.9rem;
+}
+
+.said-app {
+	color: var(--muted);
+	font-size: var(--text-sm);
+}
+
+.said-error {
+	color: var(--danger-text, #ff8a94);
+}
+
+.proposal {
+	border: 1px solid var(--accent);
+}
+
+.proposal ul {
+	margin: 0;
+	padding-left: 1.2rem;
+	display: grid;
+	gap: 0.35rem;
+}
+
+.proposal details > p {
+	margin: 0.3rem 0 0;
+	overflow-wrap: anywhere;
+}
+
+.proposal summary {
+	cursor: pointer;
+}
+
+.assistant-ask {
+	display: flex;
+	align-items: flex-end;
+	gap: var(--gap-sm);
+	padding: 0.75rem 1rem;
+	border-top: 1px solid var(--border);
+}
+
+.assistant-ask textarea {
+	flex: 1;
+	min-width: 0;
+	field-sizing: content;
+	max-height: 30dvh;
+}
+
+.assistant-options {
+	padding: 0 1rem max(0.75rem, env(safe-area-inset-bottom));
+	display: grid;
+	gap: 0.5rem;
+}
+
+.proposal summary::after {
+	content: none;
+}
+
+.proposal summary {
+	text-decoration: underline dotted;
+	text-underline-offset: 0.2em;
+}
+
+.assistant label > :is(input:not([type='checkbox']), select) {
+	width: 100%;
+}

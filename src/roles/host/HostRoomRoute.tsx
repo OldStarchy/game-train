@@ -26,6 +26,8 @@ import { PicturesContext } from '../../widgets/pictures';
 import { RecapPanel } from './RecapPanel';
 import { RoomProgrammePanel } from './programmes/RoomProgrammePanel';
 import { PretendCounter, PretendPhones, useRoomPretendPlayers } from './pretend';
+import { programmeFromState, setupOf } from '../../engine/programme';
+import { Assistant } from './assistant/Assistant';
 import { HowToRun, ProgrammeControls } from './ProgrammeControls';
 import { RuleButtons, RulesPanel } from './rules/RulesPanel';
 import { SharedScreenPanel, UNNAMED_SCREEN } from './SharedScreenPanel';
@@ -161,6 +163,10 @@ function RoomControl({
 	const everyone = useMemo(() => [...players, ...pretend], [players, pretend]);
 	const game = useGame(room.id, store, players, pretend, screenIds);
 	const setup = useSetupHistory(game.state, game.dispatch);
+	const programme = useMemo(
+		() => programmeFromState(game.state, { name: room.name, description: '' }),
+		[game.state, room.name],
+	);
 
 	useEffect(() => {
 		store.current?.setRoom({ name: room.name, status: room.status });
@@ -311,6 +317,18 @@ function RoomControl({
 
 				{!ended && players.length === 0 && (
 					<HowToRun state={game.state} dispatch={game.dispatch} defaultOpen />
+				)}
+
+				{!ended && (
+					<Assistant
+						mode="game"
+						current={programme}
+						game={game.state}
+						onAccept={(next, fix) => {
+							setup.dispatch({ type: 'edit-programme', change: setupOf(next) });
+							if (fix) game.dispatch({ type: 'fix', label: fix.label, actions: fix.actions });
+						}}
+					/>
 				)}
 
 				{!ended && <ProgrammeControls state={game.state} dispatch={game.dispatch} />}

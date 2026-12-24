@@ -7,6 +7,7 @@ import type { GameAction, GameState } from '../../../engine/game';
 import { ProgrammeSchema, type Programme } from '../../../engine/programme';
 import { errorMessage } from '../../shared/messages';
 import { RequireHost } from '../HostRoute';
+import { Assistant } from '../assistant/Assistant';
 import { InspectorPanel } from '../InspectorPanel';
 import { ProgrammeControls } from '../ProgrammeControls';
 import { SharedScreenPreview } from '../SharedScreenPanel';
@@ -262,6 +263,16 @@ function ProgrammeEditor({
 					</div>
 				</div>
 			)}
+
+			<Assistant
+				mode="programme"
+				current={programme}
+				onAccept={(next) => {
+					editor.change(next, 'Claude’s changes');
+					// A rehearsal is of the programme as it was: start again with the new one.
+					if (rehearsal !== null) setRehearsal(Date.now());
+				}}
+			/>
 
 			{rehearsal === null ? (
 				<>
