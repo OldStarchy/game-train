@@ -58,3 +58,13 @@ export {
 	type Setting,
 	type SettingType,
 } from './settings';
+export { picturesIn, type Pictures } from './pictures';
+export {
+	RECORDED,
+	recapEntries,
+	RecordingSchema,
+	SCREEN_RECAP_PAGE,
+	type History,
+	type HistoryEntry,
+	type Recorded,
+} from './history';

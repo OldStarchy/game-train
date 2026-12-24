@@ -256,6 +256,10 @@ function ElementFields({
 					})}
 				</>
 			);
+		case 'picture':
+			return expr('picture', 'Drawing', 'picture', element.picture, (picture) => {
+				onChange({ ...element, picture });
+			});
 		case 'bar':
 			return (
 				<>

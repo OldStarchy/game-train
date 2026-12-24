@@ -11,6 +11,7 @@ import {
 	type StagedPrompt,
 	type Targets,
 } from '../../engine/segments/manual';
+import { Picture } from '../../widgets/Picture';
 import { assertNever } from '../../lib/assertNever';
 import { COLORS, type Color, type WidgetKind, type WidgetSpec } from '../../protocol/widgetSchemas';
 import { Panel } from '../shared/Panel';
@@ -28,6 +29,8 @@ const KIND_LABELS: Record<WidgetKind, string> = {
 	text: 'Message',
 	flash: 'Colour',
 	'number-input': 'Number',
+	drawing: 'Drawing',
+	picture: 'Picture',
 	custom: 'Widget',
 };
 
@@ -197,7 +200,7 @@ function playersWithUnsentText(
 	return players.filter((p) => {
 		const shown = shownTo(p.userId);
 		return (
-			shown?.widget.kind === 'text-input' &&
+			(shown?.widget.kind === 'text-input' || shown?.widget.kind === 'drawing') &&
 			!shown.locked &&
 			drafts.get(p.userId)?.unsent === true &&
 			isTargeted({ targets }, p.userId, matches)
@@ -363,6 +366,64 @@ function NowShowing({
 				<BuzzResults prompt={prompt} nameOf={nameOf} award={award} dispatch={dispatch} />
 			)}
 
+			{widget.kind === 'drawing' && (
+				<ul className="drawings">
+					{targeted.map((p) => {
+						const r = prompt.responses[p.userId];
+						const show = (targets: Targets) => {
+							if (r?.kind !== 'picture') return;
+							dispatch({
+								type: 'push',
+								targets,
+								widget: { kind: 'picture', picture: r.picture, caption: p.name },
+							});
+						};
+						return (
+							<li key={p.userId} className="stack">
+								<span className="name">
+									{p.name}
+									<DraftBadge
+										draft={drafts.get(p.userId)}
+										answered={r !== undefined}
+										locked={prompt.locked}
+										drawing
+									/>
+								</span>
+								{r?.kind === 'picture' ? (
+									<>
+										<Picture id={r.picture} label={`${p.name}’s drawing`} />
+										<span className="actions">
+											<button
+												type="button"
+												className="secondary small"
+												aria-label={`+1 ${p.name}`}
+												onClick={() => {
+													award([p.userId]);
+												}}
+											>
+												+1
+											</button>
+											<button
+												type="button"
+												className="secondary small"
+												aria-label={`Put ${p.name}’s drawing on the shared screen`}
+												onClick={() => {
+													show('screens');
+												}}
+											>
+												To the TV
+											</button>
+										</span>
+									</>
+								) : (
+									<span className="muted small">Nothing yet</span>
+								)}
+							</li>
+						);
+					})}
+				</ul>
+			)}
+
 			{(widget.kind === 'text-input' || widget.kind === 'number-input') && (
 				<ul className="results">
 					{targeted.map((p) => {
@@ -421,7 +482,7 @@ function NowShowing({
 			)}
 
 			<div className="actions">
-				{['text-input', 'number-input', 'choice', 'buzzer'].includes(widget.kind) && (
+				{['text-input', 'number-input', 'choice', 'buzzer', 'drawing'].includes(widget.kind) && (
 					<button
 						type="button"
 						className="secondary"
@@ -455,16 +516,28 @@ function DraftBadge({
 	draft,
 	answered,
 	locked,
+	drawing = false,
 }: {
 	draft: DraftStatus | undefined;
 	answered: boolean;
 	locked: boolean;
+	drawing?: boolean;
 }) {
 	if (!draft || locked) return null;
 	if (draft.active)
-		return <span className="draft typing"> {answered ? 'editing…' : 'typing…'}</span>;
+		return (
+			<span className="draft typing">
+				{' '}
+				{answered ? 'editing…' : drawing ? 'drawing…' : 'typing…'}
+			</span>
+		);
 	if (draft.unsent)
-		return <span className="draft"> {answered ? 'unsent changes' : 'unsent text'}</span>;
+		return (
+			<span className="draft">
+				{' '}
+				{answered ? 'unsent changes' : drawing ? 'not sent yet' : 'unsent text'}
+			</span>
+		);
 	return null;
 }
 
@@ -552,6 +625,10 @@ function describe(widget: WidgetSpec): string {
 		case 'text-input':
 		case 'number-input':
 			return `question: “${widget.prompt}”`;
+		case 'drawing':
+			return `drawing: “${widget.prompt}”`;
+		case 'picture':
+			return `drawing${widget.caption ? `: “${widget.caption}”` : ''}`;
 		case 'custom':
 			return `widget: “${widget.widget}”`;
 		case 'choice':
@@ -579,7 +656,7 @@ interface ComposerFields {
 	color: Color;
 	pattern: 'solid' | 'pulse' | 'strobe';
 	maxLength: number;
-	/** For a custom widget: its id. */
+	/** For a custom widget or a picture: its id. */
 	widget: string;
 	targetMode: TargetMode;
 	chosen: readonly string[];
@@ -659,6 +736,16 @@ function fieldsFrom(prompt: { widget: WidgetSpec; targets: Targets }): ComposerF
 			};
 		case 'number-input':
 			return { ...BLANK, ...targets, kind: w.kind, prompt: w.prompt, body: w.unit ?? '' };
+		case 'drawing':
+			return { ...BLANK, ...targets, kind: w.kind, prompt: w.prompt };
+		case 'picture':
+			return {
+				...BLANK,
+				...targets,
+				kind: w.kind,
+				prompt: w.caption ?? '',
+				widget: w.picture,
+			};
 		case 'custom':
 			return { ...BLANK, ...targets, kind: w.kind, widget: w.widget };
 		default:
@@ -692,6 +779,10 @@ function buildWidget(f: ComposerFields): WidgetSpec | null {
 			const unit = f.body.trim().slice(0, 12);
 			return label ? { kind: f.kind, prompt: label, ...(unit && { unit }) } : null;
 		}
+		case 'drawing':
+			return label ? { kind: f.kind, prompt: label } : null;
+		case 'picture':
+			return { kind: f.kind, picture: f.widget, ...(label && { caption: label }) };
 		case 'custom':
 			return f.widget ? { kind: f.kind, widget: f.widget } : null;
 		default:
@@ -741,7 +832,8 @@ function Composer({
 			? players.filter((p) => matches(p.userId, targets.selector))
 			: null;
 	const kinds = (Object.keys(KIND_LABELS) as WidgetKind[]).filter(
-		(k) => k !== 'custom' || widgets.length > 0,
+		// A picture is shown from where it was drawn, then edited here like anything else.
+		(k) => (k !== 'custom' || widgets.length > 0) && (k !== 'picture' || kind === 'picture'),
 	);
 	const canSend = widget !== null && targets !== null;
 	// Updating keeps answers and drafts, so it's only offered for the same kind of widget.
@@ -793,6 +885,8 @@ function Composer({
 		text: 'Title (optional)',
 		flash: 'Label (optional)',
 		'number-input': 'Question',
+		drawing: 'What to draw',
+		picture: 'Caption (optional)',
 		custom: 'Widget',
 	};
 

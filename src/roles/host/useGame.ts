@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
 	gameViewFor,
 	screenViewFor,
+	picturesIn,
 	initialGameState,
 	migrateSavedGame,
 	playerMatches,
@@ -10,6 +11,8 @@ import {
 	type GameState,
 } from '../../engine/game';
 import { promptFor } from '../../engine/segments/manual';
+import type { Drawing } from '../../protocol/drawing';
+import type { View } from '../../protocol/messages';
 import { monotonicNow } from '../../lib/clock';
 import type { HostSession, HostSnapshot, ReceivedTyping } from '../../session/hostSession';
 import type { SessionStore } from '../../session/sessionStore';
@@ -54,6 +57,16 @@ function save(roomId: string, state: GameState): void {
 	} catch {
 		// Storage full or unavailable: the game continues, it just won't survive a reload.
 	}
+}
+
+/** The drawings a device needs to draw a view. */
+function picturesFor(state: GameState, view: View): ReadonlyMap<string, Drawing> {
+	return new Map(
+		picturesIn(view).flatMap((id) => {
+			const drawing = state.pictures[id];
+			return drawing ? [[id, drawing] as const] : [];
+		}),
+	);
 }
 
 const NO_ONE: readonly GamePlayer[] = [];
@@ -131,7 +144,7 @@ export function useGame(
 			const key = JSON.stringify(view);
 			if (sent.current.get(id) === key) continue;
 			sent.current.set(id, key);
-			session.setView(id, view);
+			session.setView(id, view, picturesFor(state, view));
 		}
 		if (screens.length > 0) {
 			const view = screenViewFor(ctx);
@@ -139,7 +152,7 @@ export function useGame(
 			for (const id of screens) {
 				if (sent.current.get(id) === key) continue;
 				sent.current.set(id, key);
-				session.setView(id, view);
+				session.setView(id, view, picturesFor(state, view));
 			}
 		}
 		for (const id of sent.current.keys()) {

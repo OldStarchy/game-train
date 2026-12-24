@@ -1,6 +1,5 @@
 import { assertNever } from '../../lib/assertNever';
 import type { UserId } from '../../protocol/topics';
-import type { DataValue } from '../game/state';
 import {
 	EVAL_BUDGET,
 	evaluate,
@@ -74,7 +73,7 @@ export interface ScriptResult<S> {
 /** Things that happen in the game that rules can react to. */
 export type ScriptEvent =
 	| { on: 'joined' | 'left' | 'buzzed'; player: UserId }
-	| { on: 'answered'; player: UserId; value: DataValue }
+	| { on: 'answered'; player: UserId; value: Value }
 	/** `player` is null when the host used the control. */
 	| { on: 'control'; player: UserId | null; name: string; value: Value };
 
@@ -324,6 +323,8 @@ function runThread<S>(
 			case 'show':
 			case 'publish':
 			case 'clear-screens':
+			case 'record':
+			case 'recap':
 			case 'rearm-buzzers':
 			case 'lock-answers': {
 				const result = host.perform(state, action, env, ctx);

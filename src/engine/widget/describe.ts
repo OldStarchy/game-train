@@ -15,6 +15,8 @@ export function describeElement(element: Element, names: Names = NO_NAMES): stri
 			return `${element.type === 'number' ? 'Number input' : 'Input'} ${say(element.label)}`;
 		case 'bar':
 			return `Bar, ${say(element.value)} out of ${say(element.max)}`;
+		case 'picture':
+			return `Drawing ${say(element.picture)}`;
 		case 'stack':
 			return element.dir === 'row' ? 'Box, side by side' : 'Box, one above another';
 		case 'grid':

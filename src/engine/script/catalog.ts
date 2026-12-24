@@ -12,7 +12,8 @@ import type { Action, Expr, RuleEvent, ScriptTargets, ScriptWidget } from './sch
 export type ValueType = 'number' | 'text' | 'bool' | 'player' | 'tag' | 'game' | 'list' | 'any';
 
 /** What a slot accepts. `subject`: a player, tag or the game (something with data). */
-export type SlotType = 'number' | 'text' | 'bool' | 'player' | 'tag' | 'subject' | 'list';
+export type SlotType =
+	'number' | 'text' | 'bool' | 'player' | 'tag' | 'subject' | 'list' | 'picture';
 
 const ACCEPTS: Record<SlotType, readonly ValueType[]> = {
 	number: ['number', 'any'],
@@ -23,6 +24,7 @@ const ACCEPTS: Record<SlotType, readonly ValueType[]> = {
 	tag: ['tag', 'text', 'any'],
 	subject: ['player', 'tag', 'game', 'any'],
 	list: ['list', 'player', 'any'],
+	picture: ['any'],
 };
 
 export function fits(slot: SlotType, type: ValueType): boolean {
@@ -66,6 +68,9 @@ const n = (value: number): Expr => ({ op: 'number', value });
 const t = (value: string): Expr => ({ op: 'text', value });
 const everyone: Expr = { op: 'players', selector: '' };
 const me: Expr = { op: 'event-player' };
+
+/** Where a rule would usually have kept a player's drawing. */
+const drawing: Expr = { op: 'get', of: me, key: 'drawing' };
 
 const expr = (name: string, label: string, slot: SlotType): Field => ({
 	name,
@@ -503,6 +508,55 @@ export const ACTIONS: { [Do in Action['do']]: ActionInfo } = {
 		fields: [],
 		make: () => ({ do: 'rearm-buzzers' }),
 	},
+	record: {
+		label: 'Write in the history',
+		group: 'Recap',
+		fields: [
+			{
+				name: 'style',
+				label: 'As',
+				kind: 'enum',
+				options: [
+					['note', 'a line'],
+					['heading', 'a heading'],
+				],
+			},
+			expr('text', 'Text', 'text'),
+			{ name: 'picture', label: 'Drawing', kind: 'optional-expr', slot: 'picture' },
+			{
+				name: 'secret',
+				label: 'Players',
+				kind: 'enum',
+				options: [
+					['false', 'already know this'],
+					['true', 'find this out in the recap'],
+				],
+			},
+		],
+		make: () => ({
+			do: 'record',
+			text: { op: 'join', of: [t('Round '), { op: 'get', of: { op: 'game' }, key: 'round' }] },
+			picture: null,
+			style: 'heading',
+			secret: false,
+		}),
+	},
+	recap: {
+		label: 'Recap',
+		group: 'Recap',
+		fields: [
+			{
+				name: 'show',
+				label: 'To everyone',
+				kind: 'enum',
+				options: [
+					['true', 'show it'],
+					['false', 'put it away'],
+				],
+			},
+		],
+		make: () => ({ do: 'recap', show: true }),
+	},
 	wait: {
 		label: 'Wait',
 		group: 'Flow',
@@ -585,6 +639,14 @@ export const WIDGETS: { [K in ScriptWidget['kind']]: { label: string; make: () =
 			label: 'Number box',
 			make: () => ({ kind: 'number-input', prompt: t('Your guess?'), unit: null }),
 		},
+		drawing: {
+			label: 'Drawing pad',
+			make: () => ({ kind: 'drawing', prompt: t('Draw a cat') }),
+		},
+		picture: {
+			label: 'Someone’s drawing',
+			make: () => ({ kind: 'picture', picture: drawing, caption: null }),
+		},
 		custom: { label: 'Custom widget', make: () => ({ kind: 'custom', widget: 'board' }) },
 	};
 
@@ -618,5 +680,7 @@ export function defaultFor(slot: SlotType): Expr {
 			return { op: 'tag', name: t('team::red') };
 		case 'list':
 			return everyone;
+		case 'picture':
+			return drawing;
 	}
 }

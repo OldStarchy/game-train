@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DrawingSchema, PictureIdSchema } from './drawing';
 import { UserIdSchema } from './topics';
 import {
 	PromptIdSchema,
@@ -13,7 +14,7 @@ import {
  * Limits on strings and arrays bound the work a malicious peer can cause.
  */
 
-export const PROTOCOL_VERSION = 6;
+export const PROTOCOL_VERSION = 7;
 
 const timestamp = z.number().nonnegative();
 const shortText = (max: number) => z.string().max(max);
@@ -151,10 +152,31 @@ export type InfoBlock = z.infer<typeof InfoBlockSchema>;
 /** How to play, from the programme. */
 export const GuideBlockSchema = z.object({ kind: z.literal('guide'), text: shortText(4000) });
 
+/** One line of the recap. `secret`: players weren't all told at the time. */
+export const RecapEntrySchema = z.object({
+	id: z.number().int().positive(),
+	kind: z.enum(['heading', 'note', 'asked', 'answer', 'told', 'buzz', 'score', 'tag']),
+	text: shortText(600),
+	secret: z.boolean(),
+	picture: PictureIdSchema.optional(),
+});
+export type RecapEntry = z.infer<typeof RecapEntrySchema>;
+
+/** A page of what happened in the game, once the host shows it. */
+export const RecapSchema = z.object({
+	entries: z.array(RecapEntrySchema).max(20),
+	page: z.number().int().nonnegative(),
+	pages: z.number().int().positive(),
+});
+export type Recap = z.infer<typeof RecapSchema>;
+
+export const RecapBlockSchema = RecapSchema.extend({ kind: z.literal('recap') });
+
 export const BlockSchema = z.discriminatedUnion('kind', [
 	PromptBlockSchema,
 	InfoBlockSchema,
 	GuideBlockSchema,
+	RecapBlockSchema,
 ]);
 export type Block = z.infer<typeof BlockSchema>;
 
@@ -172,6 +194,7 @@ export const ViewSchema = z.discriminatedUnion('screen', [
 		/** Who won the buzzer being shown. */
 		buzzed: shortText(40).nullable(),
 		info: z.array(InfoBlockSchema).max(12),
+		recap: RecapSchema.nullable(),
 	}),
 	z.object({ screen: z.literal('layout'), blocks: z.array(BlockSchema).max(14) }),
 ]);
@@ -184,7 +207,15 @@ export const ViewMessageSchema = z.object({
 	view: ViewSchema,
 });
 
+/** A drawing a view refers to by id. Sent to a device once, before the view. */
+export const PictureMessageSchema = z.object({
+	type: z.literal('picture'),
+	id: PictureIdSchema,
+	drawing: DrawingSchema,
+});
+
 export const HostDirectMessageSchema = z.discriminatedUnion('type', [
+	PictureMessageSchema,
 	PongSchema,
 	KickedSchema,
 	ViewMessageSchema,

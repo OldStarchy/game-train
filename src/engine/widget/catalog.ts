@@ -43,6 +43,13 @@ export const ELEMENTS: { [K in Element['el']]: ElementInfo } = {
 			max: { op: 'number', value: 10 },
 		}),
 	},
+	picture: {
+		label: 'Drawing',
+		make: () => ({
+			el: 'picture',
+			picture: { op: 'get', of: { op: 'event-player' }, key: 'drawing' },
+		}),
+	},
 	stack: {
 		label: 'Box',
 		make: () => ({ el: 'stack', dir: 'column', color: null, children: [] }),

@@ -265,7 +265,10 @@ function restoreScreens(
 }
 
 export function withUndo(state: GameState, entry: UndoEntry): GameState {
-	return { ...state, undo: [...state.undo, entry].slice(-MAX_UNDO) };
+	return {
+		...state,
+		undo: [...state.undo, { ...entry, history: state.history.next }].slice(-MAX_UNDO),
+	};
 }
 
 function tagsUndo(state: GameState, label: string): GameState {

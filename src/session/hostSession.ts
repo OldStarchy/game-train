@@ -1,5 +1,6 @@
 import { ConnectionTracker } from '../lib/connectionTracker';
 import type { DeviceMessage, RosterEntry, View } from '../protocol/messages';
+import type { Drawing } from '../protocol/drawing';
 import type { WidgetInput } from '../protocol/widgetSchemas';
 import type { UserId } from '../protocol/topics';
 import { Listeners } from '../lib/listeners';
@@ -48,6 +49,8 @@ export interface ReceivedPage {
 	page: number | null;
 }
 
+const NO_PICTURES: ReadonlyMap<string, Drawing> = new Map();
+
 export interface HostSessionOptions {
 	/** Monotonic clock in ms. */
 	now: () => number;
@@ -65,7 +68,12 @@ export interface HostSessionOptions {
  */
 export class HostSession {
 	private readonly members = new Map<UserId, Member>();
-	private readonly views = new Map<UserId, { seq: number; view: View }>();
+	private readonly views = new Map<
+		UserId,
+		{ seq: number; view: View; pictures: ReadonlyMap<string, Drawing> }
+	>();
+	/** Drawings each device has been sent since it last said hello. */
+	private readonly sentPictures = new Map<UserId, Set<string>>();
 	private readonly tracker: ConnectionTracker<UserId>;
 	private readonly changes = new Listeners<[]>();
 	private readonly inputs = new Listeners<[ReceivedInput]>();
@@ -135,6 +143,7 @@ export class HostSession {
 			if (!next.has(id)) {
 				this.tracker.forget(id);
 				this.views.delete(id);
+				this.sentPictures.delete(id);
 			}
 		}
 		const added = [...next.keys()].filter((id) => !this.members.has(id));
@@ -153,10 +162,11 @@ export class HostSession {
 		this.publishRoom();
 	}
 
-	/** Show `view` on a member's device. */
-	setView(userId: UserId, view: View): void {
+	/** Show `view` on a member's device, with the drawings it refers to. */
+	setView(userId: UserId, view: View, pictures: ReadonlyMap<string, Drawing> = NO_PICTURES): void {
 		const seq = (this.views.get(userId)?.seq ?? -1) + 1;
-		this.views.set(userId, { seq, view });
+		this.views.set(userId, { seq, view, pictures });
+		this.sendPictures(userId, pictures);
 		this.send(userId, { type: 'view', seq, view });
 	}
 
@@ -182,7 +192,12 @@ export class HostSession {
 				this.publishRoom();
 				this.publishScores();
 				const current = this.views.get(from);
-				if (current) this.send(from, { type: 'view', ...current });
+				// It may have been reloaded, and lost what it was sent.
+				this.sentPictures.delete(from);
+				if (current) {
+					this.sendPictures(from, current.pictures);
+					this.send(from, { type: 'view', seq: current.seq, view: current.view });
+				}
 				break;
 			}
 			case 'ping':
@@ -218,6 +233,17 @@ export class HostSession {
 		}
 		if (wasConnected !== this.tracker.isConnected(from, now) || message.type === 'hello') {
 			this.publishRoster();
+		}
+	}
+
+	/** Send the drawings a device doesn't have yet: they never change, so once is enough. */
+	private sendPictures(userId: UserId, pictures: ReadonlyMap<string, Drawing>): void {
+		const sent = this.sentPictures.get(userId) ?? new Set<string>();
+		this.sentPictures.set(userId, sent);
+		for (const [id, drawing] of pictures) {
+			if (sent.has(id)) continue;
+			sent.add(id);
+			this.send(userId, { type: 'picture', id, drawing });
 		}
 	}
 

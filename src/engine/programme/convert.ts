@@ -36,6 +36,7 @@ export function programmeFromState(
 		screen: state.screen,
 		settings: [...state.settings],
 		guide: state.guide,
+		recording: [...state.recording],
 	};
 }
 
@@ -68,6 +69,7 @@ export function applyProgramme(state: GameState, programme: Programme): GameStat
 		screen: programme.screen,
 		settings: [...programme.settings],
 		guide: programme.guide,
+		recording: programme.recording,
 		undo: [],
 	};
 }

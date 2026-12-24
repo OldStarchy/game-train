@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { AdminWidget } from '../game/admin';
 import type { InfoWidget } from '../game/query';
+import { RECORDED, RecordingSchema } from '../game/history';
 import { EMPTY_GUIDE, GuideSchema, SettingsSchema } from '../game/settings';
 import { DataKeySchema } from '../game/state';
 import { TablesSchema } from '../game/tables';
@@ -16,7 +17,7 @@ import { WidgetDefsSchema } from '../widget/schema';
  * and shared, so they're validated here before anything uses them.
  */
 
-export const PROGRAMME_SCHEMA_VERSION = 2;
+export const PROGRAMME_SCHEMA_VERSION = 3;
 
 const MAX_TAGS = 200;
 
@@ -111,6 +112,8 @@ export const ProgrammeSchema = z.object({
 	screen: DataKeySchema.nullable(),
 	settings: SettingsSchema,
 	guide: GuideSchema,
+	/** What the engine writes in the history by itself. */
+	recording: RecordingSchema,
 });
 
 export type Programme = z.infer<typeof ProgrammeSchema>;
@@ -129,6 +132,10 @@ function migrate(raw: unknown, version: number): unknown {
 			settings: [],
 			guide: EMPTY_GUIDE,
 		};
+	}
+	if (version < 3) {
+		// v3 added what's recorded for the recap.
+		programme = { ...programme, schemaVersion: 3, recording: [...RECORDED] };
 	}
 	return programme;
 }

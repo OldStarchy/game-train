@@ -34,6 +34,45 @@ async function advance(ms: number) {
 	await vi.advanceTimersByTimeAsync(ms);
 }
 
+describe('drawings', () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+	});
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it('are sent once each, and again to a device that comes back', async () => {
+		const { network, host, device } = setup();
+		host.start();
+		host.setMembers([member(ALICE, 'Alice')]);
+		const drawing = { strokes: [{ tool: 'pen' as const, ink: 0, points: 'AAAABC' }] };
+		const pictures = new Map([['pic-1', drawing]]);
+		const received: string[] = [];
+		network
+			.transportFor(ALICE)
+			.device(ROOM, ALICE)
+			.onMessage((m) => {
+				if (m.type === 'picture') received.push(m.id);
+			});
+		const alice = device(ALICE);
+		alice.start();
+		await advance(100);
+		host.setView(ALICE, { screen: 'lobby' }, pictures);
+		host.setView(ALICE, { screen: 'lobby', message: 'Still the same one' }, pictures);
+		await advance(100);
+		expect(received).toEqual(['pic-1']);
+		expect(alice.getSnapshot().pictures).toEqual({ 'pic-1': drawing });
+
+		// Reloaded: a new session that has nothing.
+		const again = device(ALICE);
+		again.start();
+		await advance(100);
+		expect(again.getSnapshot().pictures).toEqual({ 'pic-1': drawing });
+		await host.stop();
+	});
+});
+
 describe('host and device sessions', () => {
 	beforeEach(() => {
 		vi.useFakeTimers();

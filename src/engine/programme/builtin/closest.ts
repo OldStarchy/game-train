@@ -28,6 +28,7 @@ import {
 	nothing,
 	onControl,
 	plus,
+	record,
 	resetScores,
 	row,
 	rows,
@@ -117,6 +118,7 @@ export const closest: Programme = builtin({
 			],
 		),
 	],
+	recording: ['asked', 'answers', 'scores', 'tags'],
 	screen: 'guess-screen',
 	admin: [
 		{ kind: 'controls', id: 'controls', widget: 'controls' },
@@ -202,6 +204,7 @@ export const closest: Programme = builtin({
 			[
 				lock,
 				setGame('stage', t('revealed')),
+				record(join(t('Answer: '), withUnit(target))),
 				forEach(guesses, 'p', [
 					when(
 						lte(guess, target),

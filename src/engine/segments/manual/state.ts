@@ -48,7 +48,9 @@ export interface BuzzState {
 export type Response =
 	| { kind: 'text'; value: string }
 	| { kind: 'number'; value: number }
-	| { kind: 'choice'; index: number };
+	| { kind: 'choice'; index: number }
+	/** A drawing, by the id the game keeps it under. */
+	| { kind: 'picture'; picture: string };
 
 /** Who a prompt is for: every player, listed players, a tag selector, or the shared screens. */
 export type Targets = 'all' | 'screens' | readonly UserId[] | { selector: string };

@@ -25,6 +25,8 @@ export type Element =
 	/** An input with a send button; what's typed is the event value. */
 	| { el: 'field'; name: string; label: Expr; type: 'text' | 'number'; value: Expr | null }
 	| { el: 'bar'; value: Expr; max: Expr }
+	/** A drawing someone made; nothing if there isn't one. */
+	| { el: 'picture'; picture: Expr }
 	/** Its children, once per item of a list. */
 	| { el: 'each'; in: Expr; as: string; children: Element[] }
 	| { el: 'when'; cond: Expr; children: Element[]; otherwise: Element[] };
@@ -71,6 +73,7 @@ export const ElementSchema: z.ZodType<Element> = z.lazy(() => {
 			type: z.enum(['text', 'number']),
 			value: ExprSchema.nullable(),
 		}),
+		z.object({ el: z.literal('picture'), picture: ExprSchema }),
 		z.object({ el: z.literal('bar'), value: ExprSchema, max: ExprSchema }),
 		z.object({ el: z.literal('each'), in: ExprSchema, as: ItemNameSchema, children }),
 		z.object({ el: z.literal('when'), cond: ExprSchema, children, otherwise: children }),

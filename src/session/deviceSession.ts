@@ -6,6 +6,7 @@ import {
 	type View,
 } from '../protocol/messages';
 import type { DeviceLink, LinkState, Unsubscribe } from '../transport/types';
+import type { Drawing } from '../protocol/drawing';
 import { Listeners } from '../lib/listeners';
 import type { WidgetInput } from '../protocol/widgetSchemas';
 
@@ -17,6 +18,8 @@ export interface DeviceSnapshot {
 	kicked: { banned: boolean } | undefined;
 	clock: ClockEstimate | undefined;
 	scores: ReadonlyMap<string, number>;
+	/** Drawings the host has sent, by id. */
+	pictures: Readonly<Record<string, Drawing>>;
 }
 
 export interface DeviceSessionOptions {
@@ -65,6 +68,7 @@ export class DeviceSession {
 			kicked: undefined,
 			clock: undefined,
 			scores: new Map(),
+			pictures: {},
 		};
 	}
 
@@ -181,6 +185,9 @@ export class DeviceSession {
 				if (message.seq <= this.lastViewSeq) return;
 				this.lastViewSeq = message.seq;
 				this.update({ view: message.view });
+				return;
+			case 'picture':
+				this.update({ pictures: { ...this.snapshot.pictures, [message.id]: message.drawing } });
 				return;
 			case 'roster':
 				this.update({ roster: message.players });

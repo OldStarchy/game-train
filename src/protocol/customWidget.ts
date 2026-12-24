@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ColorSchema, type Color } from './colors';
+import { PictureIdSchema } from './drawing';
 
 /**
  * A custom widget as one device is sent it: the host has already evaluated
@@ -20,7 +21,8 @@ export type WidgetNode =
 	| { el: 'text'; text: string; size: TextSize; color?: Color | 'muted' | undefined }
 	| { el: 'button'; id: string; label: string; disabled: boolean; color?: Color | undefined }
 	| { el: 'field'; id: string; label: string; type: 'text' | 'number'; value: string }
-	| { el: 'bar'; fraction: number };
+	| { el: 'bar'; fraction: number }
+	| { el: 'picture'; picture: string };
 
 const ControlIdSchema = z.string().max(400);
 
@@ -54,6 +56,7 @@ export const WidgetNodeSchema: z.ZodType<WidgetNode> = z.lazy(() => {
 			type: z.enum(['text', 'number']),
 			value: z.string().max(MAX_FIELD_LENGTH),
 		}),
+		z.object({ el: z.literal('picture'), picture: PictureIdSchema }),
 		z.object({ el: z.literal('bar'), fraction: z.number().min(0).max(1) }),
 	]);
 });

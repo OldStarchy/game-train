@@ -4,6 +4,7 @@ import type { ReducerContext, ReducerResult } from '../context';
 import { promptFor, type ManualAction, type Targets } from '../segments/manual';
 import {
 	allTags,
+	asPicture,
 	asPlayer,
 	asSubject,
 	asTag,
@@ -28,6 +29,8 @@ import {
 	type ScriptHost,
 	type ScriptWidget,
 } from '../script';
+import { addEntry, record, rewind } from './history';
+import { addPicture } from './pictures';
 import { applyProgramme } from '../programme/convert';
 import type { Programme } from '../programme/schema';
 import { resolveWidget, controlPressed } from '../widget/resolve';
@@ -54,10 +57,19 @@ export type GameAction =
 	/** Change parts of the programme behind this game. Not undone with play: see `programme/setup.ts`. */
 	| { type: 'edit-programme'; change: ProgrammeChange }
 	/** The host used a control in one of the programme's widgets. */
-	| { type: 'use-control'; widget: string; id: string; value?: string };
+	| { type: 'use-control'; widget: string; id: string; value?: string }
+	/** Show everyone the recap (at a page, on shared screens), or put it away. */
+	| { type: 'recap'; show: boolean; page?: number }
+	/** Leave a line out of the recap, or put it back. */
+	| { type: 'omit'; entry: number; omit: boolean }
+	/** Start the history again, for a new game with the same people. */
+	| { type: 'clear-history' };
 
 export type ProgrammeChange = Partial<
-	Pick<GameState, 'tables' | 'widgets' | 'settings' | 'guide' | 'layout' | 'admin' | 'screen'>
+	Pick<
+		GameState,
+		'tables' | 'widgets' | 'settings' | 'guide' | 'layout' | 'admin' | 'screen' | 'recording'
+	>
 > & { rules?: readonly Rule[] };
 
 function applyChange(state: GameState, { rules, ...parts }: ProgrammeChange): GameState {
@@ -125,6 +137,16 @@ function buildWidget(widget: ScriptWidget, env: EvalEnv): WidgetSpec | string {
 				prompt: text(widget.prompt, env, 300),
 				...(unit && { unit }),
 			};
+			break;
+		}
+		case 'drawing':
+			spec = { kind: 'drawing', prompt: text(widget.prompt, env, 300) };
+			break;
+		case 'picture': {
+			const picture = asPicture(evaluate(widget.picture, env));
+			if (picture === null) return "There's no drawing to show";
+			const caption = text(widget.caption, env, 300);
+			spec = { kind: 'picture', picture, ...(caption && { caption }) };
 			break;
 		}
 		case 'custom':
@@ -231,6 +253,24 @@ function perform(
 			return apply({ type: 'manual', action: { type: 'publish' } });
 		case 'clear-screens':
 			return apply({ type: 'manual', action: { type: 'clear' } });
+		case 'record': {
+			const line = text(effect.text, env, 600);
+			const picture = effect.picture === null ? null : asPicture(evaluate(effect.picture, env));
+			if (line === '' && picture === null) return { state };
+			return {
+				state: {
+					...state,
+					history: addEntry(state.history, {
+						kind: effect.style,
+						text: line,
+						secret: effect.secret,
+						...(picture !== null && { picture }),
+					}),
+				},
+			};
+		}
+		case 'recap':
+			return { state: showRecap(state, effect.show) };
 		case 'rearm-buzzers': {
 			let next = state;
 			for (const p of state.manual.prompts) {
@@ -283,6 +323,8 @@ function eventsOf(before: GameState, after: GameState, action: CoreAction): Scri
 		if (prompt && response && response !== old) {
 			if (response.kind === 'text' || response.kind === 'number')
 				events.push({ on: 'answered', player: from, value: response.value });
+			if (response.kind === 'picture')
+				events.push({ on: 'answered', player: from, value: { picture: response.picture } });
 			if (response.kind === 'choice' && prompt.widget.kind === 'choice') {
 				events.push({
 					on: 'answered',
@@ -342,6 +384,9 @@ export function reduceSetup(state: GameState, action: GameAction, ctx: ReducerCo
 		case 'press':
 		case 'tick':
 		case 'use-control':
+		case 'recap':
+		case 'omit':
+		case 'clear-history':
 			return state;
 		case 'manual':
 		case 'create-tag':
@@ -361,10 +406,58 @@ export function reduceSetup(state: GameState, action: GameAction, ctx: ReducerCo
 	}
 }
 
-/** Apply an action, then let rules react: events, resumed waits, ongoing conditions. */
+function showRecap(state: GameState, show: boolean, page = 0): GameState {
+	return { ...state, history: { ...state.history, showing: show ? { page } : null } };
+}
+
+/**
+ * Apply an action, let rules react, and write down what happened.
+ */
 export function reduceGame(
 	state: GameState,
 	action: GameAction,
+	ctx: GameContext,
+): ReducerResult<GameState> {
+	if (action.type === 'recap') return { state: showRecap(state, action.show, action.page) };
+	if (action.type === 'omit') {
+		const entries = state.history.entries.map((e) =>
+			e.id === action.entry ? { ...e, omitted: action.omit } : e,
+		);
+		return { state: { ...state, history: { ...state.history, entries } } };
+	}
+	if (action.type === 'clear-history')
+		return { state: { ...state, history: { ...state.history, entries: [], showing: null } } };
+
+	if (action.type === 'manual' && action.action.type === 'input') {
+		const { input } = action.action;
+		if (input.kind === 'drawing') {
+			const kept = addPicture(state, input.drawing);
+			const picture = { kind: 'picture', picture: kept.id } as const;
+			const result = reduceGame(
+				kept.state,
+				{ ...action, action: { ...action.action, input: picture } },
+				ctx,
+			);
+			// Not an answer to anything they're being asked: nothing to keep.
+			return result.state === kept.state ? { state } : result;
+		}
+	}
+
+	const result = react(state, action, ctx);
+	if (result.state === state) return result;
+	if (action.type === 'undo') {
+		const mark = state.undo.at(-1)?.history;
+		return mark === undefined
+			? result
+			: { ...result, state: { ...result.state, history: rewind(result.state.history, mark) } };
+	}
+	return { ...result, state: record(state, result.state) };
+}
+
+/** Apply an action, then let rules react: events, resumed waits, ongoing conditions. */
+function react(
+	state: GameState,
+	action: Exclude<GameAction, { type: 'recap' | 'omit' | 'clear-history' }>,
 	ctx: GameContext,
 ): ReducerResult<GameState> {
 	const sctx: ScriptContext = { now: ctx.now, random: ctx.random };

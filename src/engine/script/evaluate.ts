@@ -1,3 +1,4 @@
+import { PictureIdSchema } from '../../protocol/drawing';
 import type { UserId } from '../../protocol/topics';
 import { matchesSelector } from '../game/selector';
 import { subjectKey, type DataValue, type GameData, type Subject } from '../game/state';
@@ -17,7 +18,12 @@ import type { Expr } from './schema';
 
 /** Something with data that a value can refer to: a player, a tag, a table's row or the game itself. */
 export type Ref =
-	{ player: UserId } | { tag: TagName } | { row: { table: string; id: string } } | { game: true };
+	| { player: UserId }
+	| { tag: TagName }
+	| { row: { table: string; id: string } }
+	/** A drawing. It has no data of its own. */
+	| { picture: string }
+	| { game: true };
 
 /** What expressions evaluate to. Lists hold any values, including refs. */
 export type Value = DataValue | Ref | readonly Value[];
@@ -47,6 +53,9 @@ export interface EvalEnv {
 	budget: { left: number };
 }
 
+/** How a drawing is stored in game data: `picture:pic-3`. */
+const PICTURE = 'picture:';
+
 export const EVAL_BUDGET = 200_000;
 
 // ---------------------------------------------------------------------------
@@ -72,11 +81,16 @@ export function asTag(v: Value): TagName | null {
 	return null;
 }
 
+export function asPicture(v: Value): string | null {
+	return isRef(v) && 'picture' in v ? v.picture : null;
+}
+
 export function asSubject(v: Value): Subject | null {
 	if (!isRef(v)) return null;
 	if ('player' in v) return { player: v.player };
 	if ('tag' in v) return { tag: v.tag };
 	if ('row' in v) return { row: v.row };
+	if ('picture' in v) return null;
 	return 'game';
 }
 
@@ -112,7 +126,7 @@ export function nameOf(v: Value, world: World): string {
 			const first = table?.columns[0]?.key;
 			return first === undefined ? '' : nameOf(getData(world, { row: v.row }, first), world);
 		}
-		return 'the game';
+		return 'picture' in v ? 'a drawing' : 'the game';
 	}
 	if (v === null) return '';
 	if (typeof v === 'boolean') return v ? 'yes' : 'no';
@@ -127,6 +141,7 @@ export function nameOf(v: Value, world: World): string {
 export function toData(v: Value): DataValue {
 	if (isList(v)) return null;
 	if (isRef(v)) {
+		if ('picture' in v) return `${PICTURE}${v.picture}`;
 		const subject = asSubject(v);
 		return subject === null ? null : subjectKey(subject);
 	}
@@ -139,6 +154,10 @@ export function fromData(v: DataValue, world: World): Value {
 	if (v.startsWith('player:')) {
 		const id = v.slice('player:'.length);
 		if (world.roster.some((p) => p.userId === id)) return { player: id };
+	}
+	if (v.startsWith(PICTURE)) {
+		const picture = v.slice(PICTURE.length);
+		if (PictureIdSchema.safeParse(picture).success) return { picture };
 	}
 	if (v.startsWith('row:')) {
 		const [, table, id] = v.split(':');
@@ -158,6 +177,8 @@ export function equals(a: Value, b: Value): boolean {
 		return la.length === lb.length && la.every((x, i) => equals(x, lb[i] ?? null));
 	}
 	if (isRef(a) || isRef(b)) {
+		const pa = asPicture(a);
+		if (pa !== null || asPicture(b) !== null) return pa === asPicture(b);
 		const sa = isRef(a) ? asSubject(a) : null;
 		const sb = isRef(b) ? asSubject(b) : null;
 		return sa !== null && sb !== null && subjectKey(sa) === subjectKey(sb);

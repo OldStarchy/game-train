@@ -2,6 +2,7 @@ import { assertNever } from '../../lib/assertNever';
 import { MAX_ELEMENTS, MAX_FIELD_LENGTH, type WidgetNode } from '../../protocol/customWidget';
 import type { UserId } from '../../protocol/topics';
 import {
+	asPicture,
 	asSubject,
 	EVAL_BUDGET,
 	evaluate,
@@ -104,6 +105,10 @@ export function resolveWidget(def: WidgetDef, viewer: UserId | null, world: Worl
 				const max = toNumber(evaluate(el.max, env));
 				const value = toNumber(evaluate(el.value, env));
 				return [{ el: 'bar', fraction: max > 0 ? Math.max(0, Math.min(1, value / max)) : 0 }];
+			}
+			case 'picture': {
+				const picture = asPicture(evaluate(el.picture, env));
+				return picture === null ? [] : [{ el: 'picture', picture }];
 			}
 			case 'each':
 				return toList(evaluate(el.in, env)).flatMap((item, i) =>

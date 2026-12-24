@@ -1,5 +1,6 @@
 export {
 	allTags,
+	asPicture,
 	asPlayer,
 	asSubject,
 	asTag,

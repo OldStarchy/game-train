@@ -721,6 +721,40 @@ nobody can scroll a TV.
 A game never requires one: programmes that rely on it say so in their guide,
 and the host's page previews it.
 
+### Drawings
+
+A **drawing pad** is an input like any other: a square sheet, sixteen colours,
+and two tools on two layers. The brush always paints behind and the pen
+always draws in front, so colouring in never covers the lines. A drawing is
+strokes on a 512-step grid (`protocol/drawing.ts`), thinned to the points
+that show, and at most about 24 KB.
+
+The host keeps each drawing once and everything else refers to it by id: an
+answer, a data value (`picture:pic-3`, which rules can store and pass around
+like a player), the history. Views carry only ids. The host session sends a
+device the drawings its view refers to, each one once, and again if the
+device comes back; so a gallery costs one message per drawing, and nobody is
+sent a drawing they aren't being shown. Drawings nothing refers to are let go.
+
+### History and the recap
+
+The engine keeps a **history**: lines that read as the story of the game, not
+a recording that can be replayed. Replaying would need every version of the
+setup too, and wouldn't say what mattered.
+
+- The engine writes the obvious lines itself, by comparing the game before
+  and after each action (`engine/game/history.ts`): questions, answers,
+  messages, first buzzes, points, teams and roles. A programme chooses which.
+- Rules write the rest with "Write in the history": headings, results, a
+  drawing, a reveal.
+- Lines are words, written when it happens, so later changes to names, tags or
+  widgets don't change the past. What only some people knew is marked secret.
+- Undoing a host action takes back the lines it wrote. What players did stays.
+
+Only the host sees the history until they (or a rule) show the **recap**.
+Then it takes over phones and shared screens, a page at a time, secrets
+included, minus lines the host left out. It works after the game has ended.
+
 ### Guides and settings
 
 A programme carries two plain-text guides: one for the host, shown on the
@@ -968,3 +1002,5 @@ The authoritative list is `layers` in `eslint.config.js`.
 | 2026-12-24 | The database records a version of a programme with every save; named versions are kept. Unsaved changes are kept on the device.                                                                                                                   |
 | 2026-12-24 | A live game's setup (widgets, rules, content…) has its own undo and redo, separate from play, since neither affects the other.                                                                                                                    |
 | 2026-12-24 | The AI assistant works in live games too: fixes to the setup are steps in the setup history, fixes to the game are host actions in the play history.                                                                                              |
+| 2026-12-24 | The recap is a history of lines written as things happen, by the engine and by rules, rather than a replay: a replay would need every version of the setup and wouldn't say what mattered. Programme schema v3, saved state v6.                   |
+| 2026-12-24 | Drawings are strokes kept once by the host and referred to by id; devices are sent each one once, only if their view shows it. Protocol v7.                                                                                                       |

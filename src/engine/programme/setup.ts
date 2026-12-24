@@ -9,11 +9,19 @@ import type { Programme } from './schema';
  */
 export type Setup = Pick<
 	Programme,
-	'layout' | 'admin' | 'rules' | 'tables' | 'widgets' | 'screen' | 'settings' | 'guide'
+	| 'layout'
+	| 'admin'
+	| 'rules'
+	| 'tables'
+	| 'widgets'
+	| 'screen'
+	| 'settings'
+	| 'guide'
+	| 'recording'
 >;
 
 export function setupOf(from: GameState | Programme): Setup {
-	const { layout, admin, tables, widgets, screen, settings, guide } = from;
+	const { layout, admin, tables, widgets, screen, settings, guide, recording } = from;
 	const rules = 'script' in from ? from.script.rules : from.rules;
 	return {
 		layout: [...layout],
@@ -24,6 +32,7 @@ export function setupOf(from: GameState | Programme): Setup {
 		screen,
 		settings: [...settings],
 		guide,
+		recording: [...recording],
 	};
 }
 

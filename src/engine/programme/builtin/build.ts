@@ -75,6 +75,17 @@ export const forEach = (of: Expr, as: string, body: Action[]): Action => ({
 });
 export const clear: Action = { do: 'clear-screens' };
 export const lock: Action = { do: 'lock-answers' };
+/** A line for the recap. */
+export const record = (
+	content: Expr,
+	options: { heading?: boolean; picture?: Expr } = {},
+): Action => ({
+	do: 'record',
+	text: content,
+	picture: options.picture ?? null,
+	style: options.heading ? 'heading' : 'note',
+	secret: false,
+});
 
 export const rule = (
 	id: string,

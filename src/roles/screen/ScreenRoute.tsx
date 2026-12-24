@@ -7,6 +7,7 @@ import { requestJoin } from '../../backend/rooms';
 import { assertNever } from '../../lib/assertNever';
 import type { JoinCode } from '../../protocol/role';
 import { ConnectionBanner, errorMessage } from '../shared/messages';
+import { PicturesContext } from '../../widgets/pictures';
 import { SharedScreen } from '../shared/SharedScreen';
 import { useDeviceSession } from '../shared/useDeviceSession';
 import { useMembershipWatch } from '../shared/useMembershipWatch';
@@ -141,14 +142,16 @@ function Live({
 			}}
 		>
 			<ConnectionBanner state={snap.link} />
-			{ended ? (
+			{ended && !(snap.view?.screen === 'shared' && snap.view.recap) ? (
 				<p className="tv-ended">That's the end of the game. Thanks for playing!</p>
 			) : (
-				<SharedScreen
-					view={snap.view?.screen === 'shared' ? snap.view : null}
-					code={code}
-					players={snap.roster}
-				/>
+				<PicturesContext value={snap.pictures}>
+					<SharedScreen
+						view={snap.view?.screen === 'shared' ? snap.view : null}
+						code={code}
+						players={snap.roster}
+					/>
+				</PicturesContext>
 			)}
 		</main>
 	);

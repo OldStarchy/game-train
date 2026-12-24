@@ -201,6 +201,10 @@ function describeWidget(widget: ScriptWidget, names: Names): string {
 			return `choice ${say(widget.prompt)}: ${widget.options.map(say).join(', ')}`;
 		case 'flash':
 			return `${widget.color} screen`;
+		case 'drawing':
+			return `drawing pad ${say(widget.prompt)}`;
+		case 'picture':
+			return `drawing ${say(widget.picture)}${widget.caption === null ? '' : ` captioned ${say(widget.caption)}`}`;
 		case 'custom':
 			return `widget ${nameIn(names.widgets, widget.widget)}`;
 		default:
@@ -234,6 +238,10 @@ export function describeAction(action: Action, names: Names = NO_NAMES): string 
 			return 'Lock answers';
 		case 'rearm-buzzers':
 			return 'Re-open buzzers';
+		case 'record':
+			return `Write ${action.secret ? 'secret ' : ''}${action.style === 'heading' ? 'heading' : 'line'} ${say(action.text)}${action.picture === null ? '' : ` with drawing ${say(action.picture)}`} in the history`;
+		case 'recap':
+			return action.show ? 'Show everyone the recap' : 'Put the recap away';
 		case 'wait':
 			return `Wait ${say(action.seconds)} seconds`;
 		case 'if':

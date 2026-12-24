@@ -5,6 +5,8 @@ import { leaveRoom } from '../../backend/rooms';
 import { useServices } from '../../app/services';
 import { useWakeLock } from '../../app/hooks/useWakeLock';
 import { InfoBlockView } from '../../widgets/InfoBlockView';
+import { PicturesContext } from '../../widgets/pictures';
+import { RecapView } from '../../widgets/RecapView';
 import { WidgetView } from '../../widgets/WidgetView';
 import { Panel } from '../shared/Panel';
 import { Roster } from '../shared/Roster';
@@ -13,20 +15,39 @@ import { GuideText } from '../shared/GuideText';
 import { SharedScreen } from '../shared/SharedScreen';
 import { useDeviceSession } from '../shared/useDeviceSession';
 
-export function PlayerLobby({
-	code,
-	roomId,
-	userId,
-	onRemoved,
-}: {
+interface LobbyProps {
 	code: JoinCode;
 	roomId: string;
 	userId: string;
 	onRemoved: (banned: boolean) => void;
-}) {
+}
+
+export function PlayerLobby({ code, roomId, userId, onRemoved }: LobbyProps) {
+	const { store, snap } = useDeviceSession(roomId, userId);
+	return (
+		<PicturesContext value={snap.pictures}>
+			<Lobby
+				code={code}
+				roomId={roomId}
+				userId={userId}
+				onRemoved={onRemoved}
+				store={store}
+				snap={snap}
+			/>
+		</PicturesContext>
+	);
+}
+
+function Lobby({
+	code,
+	roomId,
+	userId,
+	onRemoved,
+	store,
+	snap,
+}: LobbyProps & ReturnType<typeof useDeviceSession>) {
 	const { client } = useServices();
 	const navigate = useNavigate();
-	const { store, snap } = useDeviceSession(roomId, userId);
 	const wakeLock = useWakeLock(snap.link === 'connected');
 
 	useEffect(() => {
@@ -41,8 +62,9 @@ export function PlayerLobby({
 
 	const ended = snap.room?.status === 'ended';
 	const view = snap.view;
-	const blocks = !ended && view?.screen === 'layout' ? view.blocks : [];
+	const blocks = view?.screen === 'layout' ? view.blocks : [];
 	const infoBlocks = blocks.flatMap((b) => (b.kind === 'info' ? [b] : []));
+	const recap = blocks.find((b) => b.kind === 'recap');
 	const guide = blocks.find((b) => b.kind === 'guide');
 	const prompt = blocks.find((b) => b.kind === 'prompt');
 	const infoCards = infoBlocks.length > 0 && (
@@ -62,7 +84,7 @@ export function PlayerLobby({
 	);
 
 	// The host made this device a shared screen.
-	if (!ended && view?.screen === 'shared') {
+	if (view?.screen === 'shared' && (!ended || view.recap)) {
 		return (
 			<main className="tv-page">
 				<ConnectionBanner state={snap.link} />
@@ -73,7 +95,7 @@ export function PlayerLobby({
 
 	// While the host is asking something, it takes over the screen, under the
 	// standing info cards.
-	if (prompt) {
+	if (prompt && !ended) {
 		return (
 			<main className="widget-screen">
 				<ConnectionBanner state={snap.link} />
@@ -96,15 +118,25 @@ export function PlayerLobby({
 			<ConnectionBanner state={snap.link} />
 			<header>
 				<p className="muted">{snap.room?.name ?? 'Game'}</p>
-				<h1>{ended ? 'Game over' : "You're in!"}</h1>
+				<h1>{ended ? 'Game over' : recap ? 'That was the game!' : "You're in!"}</h1>
 			</header>
-			{infoCards}
-			<p className="lead">
-				{ended
-					? 'The host has ended this game.'
-					: ((view?.screen === 'lobby' ? view.message : undefined) ??
-						'Waiting for the host to start…')}
-			</p>
+			{!ended && infoCards}
+			{recap && (
+				<RecapView
+					recap={recap}
+					onPage={(page) => {
+						store.current?.sendPage('recap', page);
+					}}
+				/>
+			)}
+			{!recap && (
+				<p className="lead">
+					{ended
+						? 'The host has ended this game.'
+						: ((view?.screen === 'lobby' ? view.message : undefined) ??
+							'Waiting for the host to start…')}
+				</p>
+			)}
 			{guide && !ended && (
 				<Panel title="How to play" collapsible defaultOpen>
 					<GuideText text={guide.text} />

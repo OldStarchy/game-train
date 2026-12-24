@@ -37,6 +37,7 @@ function widgetStateFor(prompt: Prompt, userId: UserId): WidgetState {
 		case 'text':
 		case 'flash':
 		case 'custom':
+		case 'picture':
 			return { kind: 'none' };
 		case 'number-input': {
 			const r = prompt.responses[userId];
@@ -61,6 +62,14 @@ function widgetStateFor(prompt: Prompt, userId: UserId): WidgetState {
 			return {
 				kind: 'text-input',
 				submitted: r?.kind === 'text' ? r.value : null,
+				locked: prompt.locked,
+			};
+		}
+		case 'drawing': {
+			const r = prompt.responses[userId];
+			return {
+				kind: 'drawing',
+				submitted: r?.kind === 'picture' ? r.picture : null,
 				locked: prompt.locked,
 			};
 		}

@@ -25,6 +25,7 @@ import {
 	no,
 	nothing,
 	onControl,
+	record,
 	resetScores,
 	row,
 	rows,
@@ -125,6 +126,7 @@ export const categoryBoard: Programme = builtin({
 			],
 		),
 	],
+	recording: ['scores', 'tags'],
 	screen: 'board',
 	layout: [],
 	admin: [
@@ -212,6 +214,7 @@ export const categoryBoard: Programme = builtin({
 	rules: [
 		rule('pick', 'Pick a clue', onControl('pick'), [
 			setGame('clue', given),
+			record(join(heading, t(': '), get(clue, 'clue')), { heading: true }),
 			set(given, 'asked', yes),
 			setGame('buzzed', nothing),
 			setGame('open', no),
@@ -234,6 +237,7 @@ export const categoryBoard: Programme = builtin({
 			onControl('right'),
 			[
 				add(side(g('buzzed')), 'score', get(clue, 'value')),
+				record(join(name(g('buzzed')), t(' was right: '), get(clue, 'answer'))),
 				setGame('revealed', yes),
 				setGame('open', no),
 				clear,
@@ -245,6 +249,7 @@ export const categoryBoard: Programme = builtin({
 			'Wrong answer',
 			onControl('wrong'),
 			[
+				record(join(name(g('buzzed')), t(' was wrong'))),
 				when(eq(g('deduct'), yes), [
 					add(side(g('buzzed')), 'score', minus(n(0), get(clue, 'value'))),
 				]),
@@ -254,6 +259,7 @@ export const categoryBoard: Programme = builtin({
 			[and(onScreen, known(g('buzzed')))],
 		),
 		rule('reveal', 'Show the answer', onControl('reveal'), [
+			record(join(t('Nobody got it: '), get(clue, 'answer'))),
 			setGame('revealed', yes),
 			setGame('buzzed', nothing),
 			setGame('open', no),

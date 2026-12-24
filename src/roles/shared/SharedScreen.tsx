@@ -5,6 +5,8 @@ import { assertNever } from '../../lib/assertNever';
 import type { View } from '../../protocol/messages';
 import type { JoinCode } from '../../protocol/role';
 import { CustomWidgetView } from '../../widgets/CustomWidgetView';
+import { Picture } from '../../widgets/Picture';
+import { RecapEntries } from '../../widgets/RecapView';
 import { InfoBlockView } from '../../widgets/InfoBlockView';
 
 type SharedView = Extract<View, { screen: 'shared' }>;
@@ -63,7 +65,17 @@ export function SharedScreen({
 	return (
 		<div className="tv">
 			<div className="tv-stage" ref={stage}>
-				{content ? (
+				{view?.recap ? (
+					<div className="tv-main tv-recap">
+						<p className="cw-text cw-large">What happened</p>
+						<RecapEntries entries={view.recap.entries} />
+						{view.recap.pages > 1 && (
+							<p className="cw-text ink-muted">
+								{view.recap.page + 1} of {view.recap.pages}
+							</p>
+						)}
+					</div>
+				) : content ? (
 					<div className="tv-main">
 						<Content content={content} buzzed={view?.buzzed ?? null} />
 					</div>
@@ -149,6 +161,20 @@ function Content({
 					<p className={buzzed ? 'cw-text cw-huge ink-yellow' : 'cw-text cw-large ink-muted'}>
 						{buzzed ? `${buzzed} buzzed first!` : 'Buzzers are open'}
 					</p>
+				</>
+			);
+		case 'drawing':
+			return (
+				<>
+					<p className="cw-text cw-huge">{content.prompt}</p>
+					<p className="cw-text cw-large ink-muted">Draw it on your phone</p>
+				</>
+			);
+		case 'picture':
+			return (
+				<>
+					{content.caption && <p className="cw-text cw-large">{content.caption}</p>}
+					<Picture id={content.picture} />
 				</>
 			);
 		case 'text-input':

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { gameViewFor, type GameAction, type GameState } from '../../engine/game';
 import { monotonicNow } from '../../lib/clock';
 import { InfoBlockView } from '../../widgets/InfoBlockView';
+import { RecapView } from '../../widgets/RecapView';
 import { WidgetView } from '../../widgets/WidgetView';
 import type { PanelPlayer } from './ManualPanel';
 
@@ -144,7 +145,15 @@ function PretendPhone({
 			<div className="phone-preview">
 				{blocks.length === 0 && <p className="muted">Waiting for the host…</p>}
 				{blocks.map((b) =>
-					b.kind === 'guide' ? null : b.kind === 'info' ? (
+					b.kind === 'guide' ? null : b.kind === 'recap' ? (
+						<RecapView
+							key="recap"
+							recap={b}
+							onPage={(page) => {
+								setPages((m) => new Map(m).set('recap', page));
+							}}
+						/>
+					) : b.kind === 'info' ? (
 						<InfoBlockView
 							key={b.id}
 							block={b}

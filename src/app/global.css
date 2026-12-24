@@ -1930,3 +1930,178 @@ textarea.json {
 .version-name {
 	display: grid;
 }
+
+/* Drawings. Always on white paper, whatever is around them. */
+
+.picture {
+	display: block;
+	width: 100%;
+	max-width: 22rem;
+	aspect-ratio: 1;
+	margin: 0 auto;
+	background: #fff;
+	border-radius: 0.5rem;
+}
+
+.widget-drawing {
+	gap: 0.6rem;
+	align-content: start;
+}
+
+.paper {
+	/* Leaves room on the screen for the tools. */
+	width: min(100%, 58dvh);
+	max-width: none;
+	touch-action: none;
+	cursor: crosshair;
+}
+
+.draw-tools,
+.draw-row {
+	display: flex;
+	justify-content: space-between;
+	gap: var(--gap-sm);
+}
+
+.widget .draw-row button {
+	min-height: 2.75rem;
+	padding: 0 0.9rem;
+	font-size: 1rem;
+}
+
+.inks {
+	display: grid;
+	grid-template-columns: repeat(8, minmax(0, 1fr));
+	gap: 0.4rem;
+}
+
+.widget .inks button {
+	min-height: 2.25rem;
+	padding: 0;
+	border: 2px solid var(--border);
+	border-radius: 0.5rem;
+}
+
+.widget .inks button[aria-checked='true'] {
+	outline: 3px solid var(--accent);
+	outline-offset: 1px;
+}
+
+.drawings {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
+	gap: var(--gap);
+}
+
+.tv .picture {
+	max-width: calc(var(--cw) * 15);
+}
+
+.tv .tv-main > .picture {
+	max-width: min(70cqh, 60cqw);
+}
+
+/* The recap */
+
+.recap {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 0.6rem;
+}
+
+.recap > li {
+	display: flex;
+	align-items: baseline;
+	gap: 0.6rem;
+}
+
+.recap-body {
+	flex: 1;
+	min-width: 0;
+	display: grid;
+	gap: 0.4rem;
+	overflow-wrap: anywhere;
+}
+
+.recap-body .picture {
+	margin: 0;
+	max-width: 14rem;
+}
+
+.recap-icon {
+	color: var(--muted);
+	width: 1.1em;
+}
+
+.recap > .recap-heading {
+	margin-top: 0.6rem;
+	font-weight: 700;
+	font-size: 1.1em;
+}
+
+.recap > .secret .recap-icon,
+.recap-secret {
+	color: var(--accent);
+}
+
+.recap-secret {
+	font-size: 0.85em;
+	font-weight: 600;
+}
+
+.recap button[aria-pressed='true'] {
+	color: var(--muted);
+}
+
+.recap li:has(button[aria-pressed='true']) .recap-body {
+	opacity: 0.45;
+	text-decoration: line-through;
+}
+
+.pager {
+	align-items: center;
+}
+
+.tv-recap .recap {
+	justify-self: center;
+	gap: calc(var(--cw) * 0.7);
+}
+
+.tv-recap .recap-body .picture {
+	max-width: calc(var(--cw) * 9);
+}
+
+/* On a TV, drawings go side by side under the line that introduces them. */
+.tv-recap .recap {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	max-width: 90cqw;
+}
+
+.tv-recap .recap > li {
+	flex: 1 0 100%;
+	justify-content: center;
+}
+
+.tv-recap .recap-body {
+	flex: 0 1 auto;
+}
+
+.tv-recap .recap > li:has(.picture) {
+	flex: 0 0 auto;
+}
+
+.tv-recap .recap > li:has(.picture) .recap-icon {
+	display: none;
+}
+
+.recap-panel .recap-body .picture {
+	max-width: 8rem;
+}

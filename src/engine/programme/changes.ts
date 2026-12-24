@@ -117,6 +117,7 @@ const PARTS: { [K in keyof Programme]: (before: Programme[K], after: Programme[K
 			'settings',
 		),
 	guide: () => 'guide',
+	recording: () => 'what the recap records',
 };
 
 function describePart<K extends keyof Programme>(

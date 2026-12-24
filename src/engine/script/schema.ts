@@ -148,6 +148,9 @@ export type ScriptWidget =
 	| { kind: 'choice'; prompt: Expr; options: Expr[] }
 	| { kind: 'flash'; color: z.infer<typeof ColorSchema> }
 	| { kind: 'number-input'; prompt: Expr; unit: Expr | null }
+	| { kind: 'drawing'; prompt: Expr }
+	/** A drawing someone made. */
+	| { kind: 'picture'; picture: Expr; caption: Expr | null }
 	/** One of the programme's custom widgets, by id. */
 	| { kind: 'custom'; widget: string };
 
@@ -162,6 +165,8 @@ export const ScriptWidgetSchema: z.ZodType<ScriptWidget> = z.discriminatedUnion(
 	z.object({ kind: z.literal('choice'), prompt: ExprSchema, options: z.array(ExprSchema).max(8) }),
 	z.object({ kind: z.literal('flash'), color: ColorSchema }),
 	z.object({ kind: z.literal('number-input'), prompt: ExprSchema, unit: ExprSchema.nullable() }),
+	z.object({ kind: z.literal('drawing'), prompt: ExprSchema }),
+	z.object({ kind: z.literal('picture'), picture: ExprSchema, caption: ExprSchema.nullable() }),
 	z.object({ kind: z.literal('custom'), widget: key }),
 ]);
 
@@ -199,6 +204,10 @@ export type Action =
 	| { do: 'lock-answers' }
 	/** Re-open buzzers, keeping out whoever just buzzed. */
 	| { do: 'rearm-buzzers' }
+	/** Write a line in the game's history, for the recap. `secret`: it's a reveal. */
+	| { do: 'record'; text: Expr; picture: Expr | null; style: 'note' | 'heading'; secret: boolean }
+	/** Show everyone the recap, or go back to the game. */
+	| { do: 'recap'; show: boolean }
 	| { do: 'wait'; seconds: Expr }
 	| { do: 'if'; cond: Expr; then: Action[]; else: Action[] }
 	| { do: 'for-each'; in: Expr; as: string; body: Action[] }
@@ -227,6 +236,14 @@ export const ActionSchema: z.ZodType<Action> = z.lazy(() => {
 		z.object({ do: z.literal('clear-screens') }),
 		z.object({ do: z.literal('lock-answers') }),
 		z.object({ do: z.literal('rearm-buzzers') }),
+		z.object({
+			do: z.literal('record'),
+			text: ExprSchema,
+			picture: ExprSchema.nullable(),
+			style: z.enum(['note', 'heading']),
+			secret: z.boolean(),
+		}),
+		z.object({ do: z.literal('recap'), show: z.boolean() }),
 		z.object({ do: z.literal('wait'), seconds: ExprSchema }),
 		z.object({ do: z.literal('if'), cond: ExprSchema, then: block, else: block }),
 		z.object({ do: z.literal('for-each'), in: ExprSchema, as: name, body: block }),

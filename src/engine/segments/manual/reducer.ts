@@ -19,6 +19,9 @@ export interface ManualContext extends ReducerContext {
 	matches: SelectorMatcher;
 }
 
+/** Input as the game passes it on: a drawing has been kept, and goes by its id. */
+export type PromptInput = WidgetInput | { kind: 'picture'; picture: string };
+
 export type ManualAction =
 	// Host actions on what's showing
 	/** Show a prompt now. Older prompts it fully hides are dropped. */
@@ -42,7 +45,7 @@ export type ManualAction =
 	| { type: 'publish' }
 	| { type: 'settings'; settings: Partial<ManualSettings> }
 	// From devices and the clock
-	| { type: 'input'; from: UserId; promptId: number; input: WidgetInput; receivedAt: number }
+	| { type: 'input'; from: UserId; promptId: number; input: PromptInput; receivedAt: number }
 	| { type: 'tick' };
 
 /**
@@ -218,6 +221,8 @@ function compatibleResponses(
 			if (r.index < widget.options.length) kept[userId] = r;
 		} else if (widget.kind === 'number-input' && r.kind === 'number') {
 			kept[userId] = r;
+		} else if (widget.kind === 'drawing' && r.kind === 'picture') {
+			kept[userId] = r;
 		}
 	}
 	return kept;
@@ -273,6 +278,12 @@ function applyInput(
 		case 'number':
 			if (prompt.widget.kind !== 'number-input') return { state };
 			return withResponse(state, prompt, action.from, { kind: 'number', value: input.value });
+		case 'picture':
+			if (prompt.widget.kind !== 'drawing') return { state };
+			return withResponse(state, prompt, action.from, { kind: 'picture', picture: input.picture });
+		case 'drawing':
+			// The game keeps the drawing and passes on its id (see `play.ts`).
+			return { state };
 		case 'control':
 			// Custom widgets' controls mean whatever the game's rules say (see `play.ts`).
 			return { state };

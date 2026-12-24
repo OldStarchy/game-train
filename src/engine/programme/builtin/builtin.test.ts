@@ -218,6 +218,48 @@ describe('quiz night', () => {
 	});
 });
 
+describe('draw and vote', () => {
+	const scribble = (ink: number) => ({
+		kind: 'drawing' as const,
+		drawing: { strokes: [{ tool: 'pen' as const, ink, points: 'AAAABC' }] },
+	});
+
+	it('collects drawings, votes without names, and reveals who drew what', () => {
+		const table = new Table(find('draw-and-vote'));
+		table.host('Next drawing');
+		table.send('Ava', scribble(1));
+		table.send('Ben', scribble(2));
+		expect(table.tv).toContain('2 of 3 have sent a drawing');
+		table.host('Start voting');
+		expect(table.tv).not.toMatch(/Ava.*vote/);
+
+		// Ava can vote for Ben's drawing, but isn't offered her own.
+		const ballot = table.phone('Ava')?.widget;
+		if (ballot?.kind !== 'custom') throw new Error('No ballot');
+		const nodes = flatten(ballot.children);
+		expect(nodes.filter((n) => n.el === 'picture')).toEqual([{ el: 'picture', picture: 'pic-2' }]);
+		const press = (player: Player, nth = 0) => {
+			const widget = table.phone(player)?.widget;
+			const buttons =
+				widget?.kind === 'custom' ? flatten(widget.children).filter((n) => n.el === 'button') : [];
+			const button = buttons[nth];
+			if (button?.el !== 'button') throw new Error(`${player} has nothing to press`);
+			table.send(player, { kind: 'control', id: button.id });
+		};
+		press('Ava');
+		press('Cleo', 1);
+		expect(() => {
+			press('Ava');
+		}).toThrow(/nothing to press/);
+
+		table.host('Show the results');
+		expect([table.score('Ava'), table.score('Ben')]).toEqual([0, 2]);
+		expect(table.tv).toContain('2 votes');
+		const [first] = table.state.history.entries.filter((e) => e.picture);
+		expect(first).toMatchObject({ text: 'Ben: 2 votes', picture: 'pic-2' });
+	});
+});
+
 describe('closest wins', () => {
 	function guess(over: boolean, guesses: Partial<Record<Player, number>>) {
 		const table = new Table(find('closest-wins'));

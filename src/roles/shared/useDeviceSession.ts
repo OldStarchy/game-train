@@ -12,6 +12,7 @@ const IDLE: DeviceSnapshot = {
 	kicked: undefined,
 	clock: undefined,
 	scores: new Map(),
+	pictures: {},
 };
 
 /** This device's live connection to a room it has been let into. */

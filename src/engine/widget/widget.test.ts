@@ -209,7 +209,7 @@ describe('programmes from schema version 1', () => {
 		};
 		expect(parseProgramme(old)).toMatchObject({
 			ok: true,
-			programme: { schemaVersion: 2, tables: [], widgets: [], screen: null },
+			programme: { schemaVersion: 3, tables: [], widgets: [], screen: null },
 		});
 	});
 });

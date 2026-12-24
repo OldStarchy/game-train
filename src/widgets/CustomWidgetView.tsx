@@ -1,5 +1,6 @@
 import { useState, type SubmitEvent } from 'react';
 import { assertNever } from '../lib/assertNever';
+import { Picture } from './Picture';
 import { MAX_FIELD_LENGTH, type WidgetNode } from '../protocol/customWidget';
 
 /** A control was used: its id, and what was typed if it's a field. */
@@ -74,6 +75,8 @@ function Node({ node, onControl }: { node: WidgetNode; onControl: OnControl | un
 			);
 		case 'field':
 			return <Field node={node} onControl={onControl} />;
+		case 'picture':
+			return <Picture id={node.picture} />;
 		case 'bar':
 			return (
 				<div className="cw-bar" role="presentation">

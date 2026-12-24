@@ -26,6 +26,7 @@ import {
 	nothing,
 	onControl,
 	plus,
+	record,
 	resetScores,
 	row,
 	rows,
@@ -125,6 +126,7 @@ export const quizNight: Programme = builtin({
 			],
 		),
 	],
+	recording: ['asked', 'answers', 'scores', 'tags'],
 	screen: 'quiz-screen',
 	admin: [
 		{ kind: 'controls', id: 'controls', widget: 'controls' },
@@ -227,6 +229,7 @@ export const quizNight: Programme = builtin({
 			[
 				lock,
 				setGame('stage', t('marked')),
+				record(join(t('Answer: '), get(question, 'answer'))),
 				forEach(everyone, 'p', [
 					when(
 						{ op: 'is-answer', given: get(item('p'), 'answer'), accepted: get(question, 'answer') },

@@ -39,12 +39,12 @@ _I want to host and play games with my friends._
 
 _I want to take part in this group activity even though I've never seen this app before._
 
-| Story                                                                                                                                      | Status  | Notes                                                                        |
-| ------------------------------------------------------------------------------------------------------------------------------------------ | ------- | ---------------------------------------------------------------------------- |
-| Get clear instructions on what to do                                                                                                       | Done    | The programme's player guide shows while waiting.                            |
-| Not have to tinker with the app more than necessary to play                                                                                | Done    | Scan, name, play.                                                            |
-| Personalise how I appear (name, image), and as team captain my team's name, colours and image, where the host or programme allows          | Partly  | Name and emoji avatar. Missing: captains customising their team.             |
-| Review the game's statistics at the end: scores, interesting answers, things that were hidden from me ("who was the imposter in round 2?") | Not yet | Needs a game history (events) and an end-of-game recap that reveals secrets. |
+| Story                                                                                                                                      | Status | Notes                                                                           |
+| ------------------------------------------------------------------------------------------------------------------------------------------ | ------ | ------------------------------------------------------------------------------- |
+| Get clear instructions on what to do                                                                                                       | Done   | The programme's player guide shows while waiting.                               |
+| Not have to tinker with the app more than necessary to play                                                                                | Done   | Scan, name, play.                                                               |
+| Personalise how I appear (name, image), and as team captain my team's name, colours and image, where the host or programme allows          | Partly | Name and emoji avatar. Missing: captains customising their team.                |
+| Review the game's statistics at the end: scores, interesting answers, things that were hidden from me ("who was the imposter in round 2?") | Done   | The recap: a history the engine and rules write, drawings and secrets included. |
 
 ## Joe Schmo
 
@@ -52,7 +52,7 @@ _I want to play or host a game, but I don't want to get caught up in the details
 
 | Story                                                                                        | Status  | Notes                                                                                                                     |
 | -------------------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Host a well-known game type (quiz night, Price is Right, Jeopardy-style) without building it | Done    | Quiz night, Category board, Closest wins.                                                                                 |
+| Host a well-known game type (quiz night, Price is Right, Jeopardy-style) without building it | Done    | Quiz night, Category board, Closest wins, Draw and vote.                                                                  |
 | The app "just works" the way I'd expect                                                      | Partly  | Ongoing. Test with people who haven't seen it.                                                                            |
 | Not too many options; good defaults                                                          | Partly  | Ready-made games have a few settings and one panel of controls. The room page still shows the advanced panels below them. |
 | Use an AI to help make complex changes to a programme                                        | Not yet | Bring-your-own-key assistant (design: "AI-assisted authoring").                                                           |
@@ -92,8 +92,7 @@ is by how many stories each unblocks and how much later work depends on it.
    screens.
 3. **Programme guides and settings.** Done.
 4. **Safe to experiment.** Done: undo and redo, versions and save points.
-5. **Game night polish.** End-of-game recap with reveals (from a game
-   history), captains customising their team, the host playing too,
+5. **Game night polish.** Done: the recap, and drawing. Left: captains customising their team, the host playing too,
    keyboard shortcuts, and bots controlled by programmes.
 6. **Sharing.** Share links (a read-only copy anyone with the link can
    import), then a public gallery, which needs the terms-of-use page and

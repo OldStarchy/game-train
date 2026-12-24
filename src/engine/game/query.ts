@@ -90,7 +90,7 @@ function evaluate(query: Query, viewer: Viewer, ctx: QueryContext): ResultRow[] 
 			const id = v.slice('player:'.length);
 			return ctx.players.find((p) => p.userId === id)?.name ?? v;
 		}
-		if (v.startsWith('row:')) return nameOf(fromData(v, game), game);
+		if (v.startsWith('row:') || v.startsWith('picture:')) return nameOf(fromData(v, game), game);
 		return v.startsWith('tag:') ? valueOf(v.slice('tag:'.length)) : v;
 	};
 	const withData = (base: Row, subject: string): Row => {

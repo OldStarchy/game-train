@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ColorSchema } from './colors';
+import { DrawingSchema, PictureIdSchema } from './drawing';
 import { ControlInputSchema, MAX_ELEMENTS, WidgetNodeSchema } from './customWidget';
 
 export { COLORS, ColorSchema, type Color } from './colors';
@@ -38,6 +39,9 @@ const BUILT_IN_SPECS = [
 		/** Shown beside the box, e.g. "$" or "km". */
 		unit: text(12).optional(),
 	}),
+	z.object({ kind: z.literal('drawing'), prompt: text(300) }),
+	/** A drawing someone made. */
+	z.object({ kind: z.literal('picture'), picture: PictureIdSchema, caption: text(300).optional() }),
 ] as const;
 
 export const WidgetSpecSchema = z.discriminatedUnion('kind', [
@@ -70,6 +74,12 @@ export const WidgetStateSchema = z.discriminatedUnion('kind', [
 		locked: z.boolean(),
 	}),
 	z.object({
+		kind: z.literal('drawing'),
+		/** The device's own drawing, once sent. */
+		submitted: PictureIdSchema.nullable(),
+		locked: z.boolean(),
+	}),
+	z.object({
 		kind: z.literal('choice'),
 		selected: z.number().int().min(0).max(7).nullable(),
 		locked: z.boolean(),
@@ -91,6 +101,7 @@ export const WidgetInputSchema = z.discriminatedUnion('kind', [
 	}),
 	z.object({ kind: z.literal('text'), value: text(280) }),
 	z.object({ kind: z.literal('number'), value: z.number() }),
+	z.object({ kind: z.literal('drawing'), drawing: DrawingSchema }),
 	ControlInputSchema,
 	z.object({ kind: z.literal('choice'), index: z.number().int().min(0).max(7) }),
 ]);

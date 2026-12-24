@@ -16,6 +16,7 @@ import {
 import { assertNever } from '../../lib/assertNever';
 import { InfoBlockView } from '../../widgets/InfoBlockView';
 import { ShowMore } from '../../widgets/ShowMore';
+import { RecapView } from '../../widgets/RecapView';
 import { WidgetView } from '../../widgets/WidgetView';
 import type { PanelPlayer } from './ManualPanel';
 import { Disclosure, Panel } from '../shared/Panel';
@@ -541,7 +542,9 @@ function PreviewTab({ state, players }: { state: GameState; players: readonly Pa
 			<div className="phone-preview" inert>
 				{blocks.length === 0 && <p className="muted">Nothing showing.</p>}
 				{blocks.map((b) =>
-					b.kind === 'guide' ? null : b.kind === 'info' ? (
+					b.kind === 'guide' ? null : b.kind === 'recap' ? (
+						<RecapView key="recap" recap={b} onPage={() => undefined} />
+					) : b.kind === 'info' ? (
 						<InfoBlockView key={b.id} block={b} />
 					) : (
 						<WidgetView key={`prompt-${String(b.promptId)}`} view={b} emit={() => undefined} />

@@ -22,6 +22,8 @@ import { ShowMore } from '../../widgets/ShowMore';
 import { InspectorPanel } from './InspectorPanel';
 import { ContentPanel } from './programmes/ContentPanel';
 import { WidgetsPanel } from './widgets/WidgetsPanel';
+import { PicturesContext } from '../../widgets/pictures';
+import { RecapPanel } from './RecapPanel';
 import { RoomProgrammePanel } from './programmes/RoomProgrammePanel';
 import { PretendCounter, PretendPhones, useRoomPretendPlayers } from './pretend';
 import { HowToRun, ProgrammeControls } from './ProgrammeControls';
@@ -188,296 +190,306 @@ function RoomControl({
 	const ended = room.status === 'ended';
 
 	return (
-		<main className="page wide">
-			<ConnectionBanner state={snap.link} />
-			<header className="row">
-				<div>
-					<p className="muted">Hosting</p>
-					<h1>{room.name}</h1>
-				</div>
-				<Link to="/host" className="nowrap">
-					All games
-				</Link>
-			</header>
+		<PicturesContext value={game.state.pictures}>
+			<main className="page wide">
+				<ConnectionBanner state={snap.link} />
+				<header className="row">
+					<div>
+						<p className="muted">Hosting</p>
+						<h1>{room.name}</h1>
+					</div>
+					<Link to="/host" className="nowrap">
+						All games
+					</Link>
+				</header>
 
-			{actionError && (
-				<p className="error" role="alert">
-					{actionError}
-				</p>
-			)}
-
-			{!ended && !(joinOpen ?? players.length === 0) && (
-				<section className="join-bar">
-					<p>
-						<span className="muted">Join code </span>
-						<strong className="code-inline">{room.code}</strong>
+				{actionError && (
+					<p className="error" role="alert">
+						{actionError}
 					</p>
-					<button
-						type="button"
-						className="secondary small"
-						onClick={() => {
-							setJoinOpen(true);
-						}}
-					>
-						Show QR
-					</button>
-				</section>
-			)}
+				)}
 
-			{!ended && (joinOpen ?? players.length === 0) && (
-				<section className="join-card">
-					<QrCode value={url} />
-					<div className="stack">
-						<p className="muted">Scan to join, or enter the code</p>
-						<p className="code">{room.code}</p>
+				{!ended && !(joinOpen ?? players.length === 0) && (
+					<section className="join-bar">
+						<p>
+							<span className="muted">Join code </span>
+							<strong className="code-inline">{room.code}</strong>
+						</p>
 						<button
 							type="button"
-							className="secondary"
-							onClick={() => void navigator.clipboard.writeText(url)}
+							className="secondary small"
+							onClick={() => {
+								setJoinOpen(true);
+							}}
 						>
-							Copy join link
+							Show QR
 						</button>
-						<label className="check">
-							<input
-								type="checkbox"
-								checked={room.auto_approve}
-								onChange={(e) => {
-									const autoApprove = e.target.checked;
-									void act(async () => {
-										await updateRoom(client, room.id, { autoApprove });
-										onRoomChange({ auto_approve: autoApprove });
-									});
-								}}
-							/>
-							Let players in without approval
-						</label>
-						{players.length > 0 && (
+					</section>
+				)}
+
+				{!ended && (joinOpen ?? players.length === 0) && (
+					<section className="join-card">
+						<QrCode value={url} />
+						<div className="stack">
+							<p className="muted">Scan to join, or enter the code</p>
+							<p className="code">{room.code}</p>
 							<button
 								type="button"
-								className="link"
-								onClick={() => {
-									setJoinOpen(false);
-								}}
+								className="secondary"
+								onClick={() => void navigator.clipboard.writeText(url)}
 							>
-								Hide
+								Copy join link
 							</button>
-						)}
-					</div>
-				</section>
-			)}
-
-			{pending.length > 0 && (
-				<Panel title={`Waiting to join (${String(pending.length)})`} className="attention">
-					<ul className="members">
-						{pending.map((m) => (
-							<li key={m.userId}>
-								<MemberName member={m} />
-								<button type="button" onClick={() => void setStatus(m, 'approved')}>
-									Let in
-								</button>
+							<label className="check">
+								<input
+									type="checkbox"
+									checked={room.auto_approve}
+									onChange={(e) => {
+										const autoApprove = e.target.checked;
+										void act(async () => {
+											await updateRoom(client, room.id, { autoApprove });
+											onRoomChange({ auto_approve: autoApprove });
+										});
+									}}
+								/>
+								Let players in without approval
+							</label>
+							{players.length > 0 && (
 								<button
 									type="button"
-									className="secondary"
-									onClick={() => void setStatus(m, 'kicked')}
+									className="link"
+									onClick={() => {
+										setJoinOpen(false);
+									}}
 								>
-									Decline
+									Hide
 								</button>
-							</li>
-						))}
-					</ul>
-				</Panel>
-			)}
+							)}
+						</div>
+					</section>
+				)}
 
-			{!ended && (players.length === 0 || pretend.length > 0) && (
-				<Panel title="Try it on your own">
-					<p className="muted small">
-						Add pretend players, then tap their phones here to buzz and answer for them. Remove them
-						before you play for real.
-					</p>
-					<PretendCounter count={pretend.length} onChange={setPretendCount} />
-					{pretend.length > 0 && (
-						<PretendPhones
-							pretend={pretend}
-							players={everyone}
-							state={game.state}
-							dispatch={game.dispatch}
-						/>
+				{pending.length > 0 && (
+					<Panel title={`Waiting to join (${String(pending.length)})`} className="attention">
+						<ul className="members">
+							{pending.map((m) => (
+								<li key={m.userId}>
+									<MemberName member={m} />
+									<button type="button" onClick={() => void setStatus(m, 'approved')}>
+										Let in
+									</button>
+									<button
+										type="button"
+										className="secondary"
+										onClick={() => void setStatus(m, 'kicked')}
+									>
+										Decline
+									</button>
+								</li>
+							))}
+						</ul>
+					</Panel>
+				)}
+
+				{!ended && (players.length === 0 || pretend.length > 0) && (
+					<Panel title="Try it on your own">
+						<p className="muted small">
+							Add pretend players, then tap their phones here to buzz and answer for them. Remove
+							them before you play for real.
+						</p>
+						<PretendCounter count={pretend.length} onChange={setPretendCount} />
+						{pretend.length > 0 && (
+							<PretendPhones
+								pretend={pretend}
+								players={everyone}
+								state={game.state}
+								dispatch={game.dispatch}
+							/>
+						)}
+					</Panel>
+				)}
+
+				{!ended && players.length === 0 && (
+					<HowToRun state={game.state} dispatch={game.dispatch} defaultOpen />
+				)}
+
+				{!ended && <ProgrammeControls state={game.state} dispatch={game.dispatch} />}
+
+				{/* Once people are in, the controls lead. */}
+				{!ended && players.length > 0 && (
+					<HowToRun state={game.state} dispatch={game.dispatch} defaultOpen={false} />
+				)}
+
+				{!ended && (
+					<SharedScreenPanel
+						state={game.state}
+						players={everyone}
+						code={code}
+						screens={screens}
+						onMakePlayer={(userId) => void setRole(userId, 'player')}
+						onRemove={(userId) => {
+							const member = approved.find((m) => m.userId === userId);
+							if (member) void setStatus(member, 'kicked');
+						}}
+					/>
+				)}
+
+				{ended && <RecapPanel state={game.state} dispatch={game.dispatch} defaultOpen />}
+
+				{!ended && <RuleButtons state={game.state} dispatch={game.dispatch} />}
+
+				{!ended && (
+					<ManualPanel
+						state={game.state}
+						dispatch={game.dispatch}
+						players={everyone}
+						drafts={game.drafts}
+					/>
+				)}
+
+				<Panel title={`Players (${String(players.length)})`}>
+					{players.length === 0 && <p className="muted">No one has joined yet.</p>}
+					{!ended && players.length > 0 && pretend.length === 0 && (
+						<button
+							type="button"
+							className="link small"
+							onClick={() => {
+								setPretendCount(1);
+							}}
+						>
+							Add a pretend player
+						</button>
+					)}
+					{snap.roster.length > 0 && (
+						<ShowMore items={snap.roster} limit={12} noun="players" pinned={(p) => !p.connected}>
+							{(visible) => (
+								<ul className="members">
+									{visible.map((p) => {
+										const m = approved.find((a) => a.userId === p.userId);
+										if (!m) return null;
+										return (
+											<li key={p.userId}>
+												<span
+													className={`dot ${p.connected ? 'online' : 'offline'}`}
+													title={p.connected ? 'Connected' : 'Not connected'}
+												/>
+												<MemberName member={m} />
+												<span className="score-controls">
+													<button
+														type="button"
+														className="secondary small"
+														aria-label={`Take a point from ${m.profile?.name ?? 'player'}`}
+														onClick={() => {
+															game.dispatch({
+																type: 'award',
+																subjects: [{ player: m.userId }],
+																points: -1,
+																label: `-1 ${m.profile?.name ?? 'player'}`,
+															});
+														}}
+													>
+														−
+													</button>
+													<span className="score">{scoreOf(game.state, { player: m.userId })}</span>
+													<button
+														type="button"
+														className="secondary small"
+														aria-label={`Give a point to ${m.profile?.name ?? 'player'}`}
+														onClick={() => {
+															game.dispatch({
+																type: 'award',
+																subjects: [{ player: m.userId }],
+																points: 1,
+																label: `+1 ${m.profile?.name ?? 'player'}`,
+															});
+														}}
+													>
+														+
+													</button>
+												</span>
+												<button
+													type="button"
+													className="secondary small"
+													onClick={() => void setStatus(m, 'kicked')}
+												>
+													Kick
+												</button>
+												<button
+													type="button"
+													className="secondary small"
+													aria-label={`Use ${m.profile?.name ?? 'player'}'s device as a shared screen`}
+													onClick={() => void setRole(m.userId, 'screen')}
+												>
+													Make a TV
+												</button>
+												<button
+													type="button"
+													className="danger small"
+													onClick={() => {
+														if (confirmBan !== m.userId) {
+															setConfirmBan(m.userId);
+															return;
+														}
+														setConfirmBan(undefined);
+														void setStatus(m, 'banned');
+													}}
+												>
+													{confirmBan === m.userId ? 'Confirm ban' : 'Ban'}
+												</button>
+											</li>
+										);
+									})}
+								</ul>
+							)}
+						</ShowMore>
 					)}
 				</Panel>
-			)}
 
-			{!ended && players.length === 0 && (
-				<HowToRun state={game.state} dispatch={game.dispatch} defaultOpen />
-			)}
+				{!ended && <RecapPanel state={game.state} dispatch={game.dispatch} />}
 
-			{!ended && <ProgrammeControls state={game.state} dispatch={game.dispatch} />}
+				{!ended && <TagsPanel state={game.state} dispatch={game.dispatch} players={everyone} />}
 
-			{/* Once people are in, the controls lead. */}
-			{!ended && players.length > 0 && (
-				<HowToRun state={game.state} dispatch={game.dispatch} defaultOpen={false} />
-			)}
+				{!ended && (
+					<SetupGroup history={setup}>
+						{game.state.tables.length > 0 && (
+							<ContentPanel state={game.state} dispatch={setup.dispatch} defaultOpen={false} />
+						)}
+						<RulesPanel state={game.state} dispatch={setup.dispatch} />
+						<WidgetsPanel state={game.state} dispatch={setup.dispatch} players={everyone} />
+					</SetupGroup>
+				)}
 
-			{!ended && (
-				<SharedScreenPanel
-					state={game.state}
-					players={everyone}
-					code={code}
-					screens={screens}
-					onMakePlayer={(userId) => void setRole(userId, 'player')}
-					onRemove={(userId) => {
-						const member = approved.find((m) => m.userId === userId);
-						if (member) void setStatus(member, 'kicked');
-					}}
-				/>
-			)}
+				{!ended && (
+					<RoomProgrammePanel state={game.state} dispatch={setup.dispatch} roomName={room.name} />
+				)}
 
-			{!ended && <RuleButtons state={game.state} dispatch={game.dispatch} />}
+				{!ended && (
+					<InspectorPanel state={game.state} dispatch={game.dispatch} players={everyone} />
+				)}
 
-			{!ended && (
-				<ManualPanel
-					state={game.state}
-					dispatch={game.dispatch}
-					players={everyone}
-					drafts={game.drafts}
-				/>
-			)}
-
-			<Panel title={`Players (${String(players.length)})`}>
-				{players.length === 0 && <p className="muted">No one has joined yet.</p>}
-				{!ended && players.length > 0 && pretend.length === 0 && (
+				{!ended && (
 					<button
 						type="button"
-						className="link small"
+						className={confirmEnd ? 'danger' : 'secondary'}
 						onClick={() => {
-							setPretendCount(1);
+							if (!confirmEnd) {
+								setConfirmEnd(true);
+								return;
+							}
+							void act(async () => {
+								await updateRoom(client, room.id, { status: 'ended' });
+								onRoomChange({ status: 'ended' });
+							});
 						}}
 					>
-						Add a pretend player
+						{confirmEnd ? 'Tap again to end the game' : 'End game'}
 					</button>
 				)}
-				{snap.roster.length > 0 && (
-					<ShowMore items={snap.roster} limit={12} noun="players" pinned={(p) => !p.connected}>
-						{(visible) => (
-							<ul className="members">
-								{visible.map((p) => {
-									const m = approved.find((a) => a.userId === p.userId);
-									if (!m) return null;
-									return (
-										<li key={p.userId}>
-											<span
-												className={`dot ${p.connected ? 'online' : 'offline'}`}
-												title={p.connected ? 'Connected' : 'Not connected'}
-											/>
-											<MemberName member={m} />
-											<span className="score-controls">
-												<button
-													type="button"
-													className="secondary small"
-													aria-label={`Take a point from ${m.profile?.name ?? 'player'}`}
-													onClick={() => {
-														game.dispatch({
-															type: 'award',
-															subjects: [{ player: m.userId }],
-															points: -1,
-															label: `-1 ${m.profile?.name ?? 'player'}`,
-														});
-													}}
-												>
-													−
-												</button>
-												<span className="score">{scoreOf(game.state, { player: m.userId })}</span>
-												<button
-													type="button"
-													className="secondary small"
-													aria-label={`Give a point to ${m.profile?.name ?? 'player'}`}
-													onClick={() => {
-														game.dispatch({
-															type: 'award',
-															subjects: [{ player: m.userId }],
-															points: 1,
-															label: `+1 ${m.profile?.name ?? 'player'}`,
-														});
-													}}
-												>
-													+
-												</button>
-											</span>
-											<button
-												type="button"
-												className="secondary small"
-												onClick={() => void setStatus(m, 'kicked')}
-											>
-												Kick
-											</button>
-											<button
-												type="button"
-												className="secondary small"
-												aria-label={`Use ${m.profile?.name ?? 'player'}'s device as a shared screen`}
-												onClick={() => void setRole(m.userId, 'screen')}
-											>
-												Make a TV
-											</button>
-											<button
-												type="button"
-												className="danger small"
-												onClick={() => {
-													if (confirmBan !== m.userId) {
-														setConfirmBan(m.userId);
-														return;
-													}
-													setConfirmBan(undefined);
-													void setStatus(m, 'banned');
-												}}
-											>
-												{confirmBan === m.userId ? 'Confirm ban' : 'Ban'}
-											</button>
-										</li>
-									);
-								})}
-							</ul>
-						)}
-					</ShowMore>
+				{ended && (
+					<p className="lead">This game has ended. You can still show everyone the recap.</p>
 				)}
-			</Panel>
-
-			{!ended && <TagsPanel state={game.state} dispatch={game.dispatch} players={everyone} />}
-
-			{!ended && (
-				<SetupGroup history={setup}>
-					{game.state.tables.length > 0 && (
-						<ContentPanel state={game.state} dispatch={setup.dispatch} defaultOpen={false} />
-					)}
-					<RulesPanel state={game.state} dispatch={setup.dispatch} />
-					<WidgetsPanel state={game.state} dispatch={setup.dispatch} players={everyone} />
-				</SetupGroup>
-			)}
-
-			{!ended && (
-				<RoomProgrammePanel state={game.state} dispatch={setup.dispatch} roomName={room.name} />
-			)}
-
-			{!ended && <InspectorPanel state={game.state} dispatch={game.dispatch} players={everyone} />}
-
-			{!ended && (
-				<button
-					type="button"
-					className={confirmEnd ? 'danger' : 'secondary'}
-					onClick={() => {
-						if (!confirmEnd) {
-							setConfirmEnd(true);
-							return;
-						}
-						void act(async () => {
-							await updateRoom(client, room.id, { status: 'ended' });
-							onRoomChange({ status: 'ended' });
-						});
-					}}
-				>
-					{confirmEnd ? 'Tap again to end the game' : 'End game'}
-				</button>
-			)}
-			{ended && <p className="lead">This game has ended.</p>}
-		</main>
+			</main>
+		</PicturesContext>
 	);
 }
 

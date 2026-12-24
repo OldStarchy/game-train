@@ -9,6 +9,8 @@ import {
 import { initialScriptState, type ScriptState, type Thread } from '../script/state';
 import { TEAM_CARDS, type AdminWidget } from './admin';
 import type { WidgetDef } from '../widget/schema';
+import { EMPTY_HISTORY, RECORDED, type History, type Recorded } from './history';
+import type { Pictures } from './pictures';
 import type { InfoWidget } from './query';
 import { EMPTY_GUIDE, type Guide, type Setting } from './settings';
 import type { Table } from './tables';
@@ -37,7 +39,12 @@ export function subjectKey(subject: Subject): string {
 export type GameData = Readonly<Record<string, Readonly<Record<string, DataValue>>>>;
 
 /** What one undo step restores. Undo reverts host actions, never players' answers. */
-export type UndoEntry =
+export type UndoEntry = Restore & {
+	/** Where the history was, to take back what the action wrote. */
+	history?: number;
+};
+
+type Restore =
 	/**
 	 * What's showing and staged. Prompts the action changed are restored as
 	 * they were (keeping answers given since); the rest are left as they are.
@@ -105,6 +112,12 @@ export interface GameState {
 	guide: Guide;
 	/** Rules, their running threads and log. */
 	script: ScriptState;
+	/** Drawings people made, by id. */
+	pictures: Pictures;
+	nextPicture: number;
+	/** What happened, for the recap; and which kinds of thing the engine writes down itself. */
+	history: History;
+	recording: readonly Recorded[];
 	undo: readonly UndoEntry[];
 }
 
@@ -160,6 +173,10 @@ export function initialGameState(): GameState {
 		guide: EMPTY_GUIDE,
 		script: initialScriptState(),
 		manual: initialManualState(),
+		pictures: {},
+		nextPicture: 1,
+		history: EMPTY_HISTORY,
+		recording: RECORDED,
 		undo: [],
 	};
 }

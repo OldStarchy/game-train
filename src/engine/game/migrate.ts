@@ -9,15 +9,22 @@ import { initialGameState, subjectKey, type GameState } from './state';
  *   widgets.
  * - v4: the engine's own roster, and rules (scripts).
  * - v5: tables, custom widgets, shared screens, settings and guides.
+ * - v6: drawings and history.
  */
-export const SAVED_GAME_VERSION = 5;
+export const SAVED_GAME_VERSION = 6;
 
-type GameStateV4 = Omit<GameState, 'tables' | 'widgets' | 'screen' | 'settings' | 'guide'>;
+type GameStateV5 = Omit<GameState, 'pictures' | 'nextPicture' | 'history' | 'recording'>;
+type GameStateV4 = Omit<GameStateV5, 'tables' | 'widgets' | 'screen' | 'settings' | 'guide'>;
 type GameStateV3 = Omit<GameStateV4, 'roster' | 'script'>;
+
+function fromV5(old: GameStateV5): GameState {
+	const { pictures, nextPicture, history, recording } = initialGameState();
+	return { ...old, pictures, nextPicture, history, recording };
+}
 
 function fromV4(old: GameStateV4): GameState {
 	const { tables, widgets, screen, settings, guide } = initialGameState();
-	return { ...old, tables, widgets, screen, settings, guide };
+	return fromV5({ ...old, tables, widgets, screen, settings, guide });
 }
 
 function fromV3(old: GameStateV3): GameState {
@@ -58,6 +65,9 @@ export function migrateSavedGame(saved: { v?: unknown; state?: unknown }): GameS
 	if (!isObject(state)) return null;
 	if (v === SAVED_GAME_VERSION && isObject(state.manual) && isObject(state.script)) {
 		return state as unknown as GameState;
+	}
+	if (v === 5 && isObject(state.manual) && isObject(state.script)) {
+		return fromV5(state as unknown as GameStateV5);
 	}
 	if (v === 4 && isObject(state.manual) && isObject(state.script)) {
 		return fromV4(state as unknown as GameStateV4);

@@ -12,6 +12,9 @@ import { ProgrammeControls } from '../ProgrammeControls';
 import { SharedScreenPreview } from '../SharedScreenPanel';
 import { WidgetsPanel } from '../widgets/WidgetsPanel';
 import { ContentPanel } from './ContentPanel';
+import { PicturesContext } from '../../../widgets/pictures';
+import { RecapPanel } from '../RecapPanel';
+import { RecordingPanel } from './RecordingPanel';
 import { GuidePanel, SettingsPanel } from './GuidePanel';
 import { ManualPanel } from '../ManualPanel';
 import { RuleButtons, RulesPanel } from '../rules/RulesPanel';
@@ -280,6 +283,7 @@ function ProgrammeEditor({
 					</Panel>
 					<GuidePanel state={state} dispatch={dispatch} />
 					<SettingsPanel state={state} dispatch={dispatch} />
+					<RecordingPanel state={state} dispatch={dispatch} />
 					<ContentPanel state={state} dispatch={dispatch} />
 					<WidgetsPanel state={state} dispatch={dispatch} players={[]} />
 					<TagsPanel state={state} dispatch={dispatch} players={[]} />
@@ -376,40 +380,44 @@ function Rehearsal({
 	const setup = useSetupHistory(game.state, act);
 
 	return (
-		<div className="stack-lg">
-			<Panel
-				title="Rehearsing"
-				className="attention"
-				actions={
-					<button type="button" className="secondary small" onClick={onStop}>
-						Stop rehearsing
-					</button>
-				}
-			>
-				<p className="muted small">
-					Rule, widget and tag changes are kept in the programme. Everything else here is thrown
-					away when you stop.
-				</p>
-				<PretendCounter count={count} min={1} onChange={setCount} />
-			</Panel>
+		<PicturesContext value={game.state.pictures}>
+			{' '}
+			<div className="stack-lg">
+				<Panel
+					title="Rehearsing"
+					className="attention"
+					actions={
+						<button type="button" className="secondary small" onClick={onStop}>
+							Stop rehearsing
+						</button>
+					}
+				>
+					<p className="muted small">
+						Rule, widget and tag changes are kept in the programme. Everything else here is thrown
+						away when you stop.
+					</p>
+					<PretendCounter count={count} min={1} onChange={setCount} />
+				</Panel>
 
-			<ProgrammeControls state={game.state} dispatch={act} />
-			<Panel title="Shared screen" collapsible defaultOpen={base.screen !== null}>
-				<SharedScreenPreview state={game.state} players={players} />
-			</Panel>
-			<PretendPhones pretend={players} players={players} state={game.state} dispatch={dispatch} />
+				<ProgrammeControls state={game.state} dispatch={act} />
+				<Panel title="Shared screen" collapsible defaultOpen={base.screen !== null}>
+					<SharedScreenPreview state={game.state} players={players} />
+				</Panel>
+				<PretendPhones pretend={players} players={players} state={game.state} dispatch={dispatch} />
 
-			<RuleButtons state={game.state} dispatch={act} />
-			<ManualPanel state={game.state} dispatch={act} players={players} drafts={new Map()} />
-			<TagsPanel state={game.state} dispatch={act} players={players} />
-			<SetupGroup history={setup}>
-				{game.state.tables.length > 0 && (
-					<ContentPanel state={game.state} dispatch={setup.dispatch} defaultOpen={false} />
-				)}
-				<RulesPanel state={game.state} dispatch={setup.dispatch} />
-				<WidgetsPanel state={game.state} dispatch={setup.dispatch} players={players} />
-			</SetupGroup>
-			<InspectorPanel state={game.state} dispatch={act} players={players} />
-		</div>
+				<RuleButtons state={game.state} dispatch={act} />
+				<ManualPanel state={game.state} dispatch={act} players={players} drafts={new Map()} />
+				<RecapPanel state={game.state} dispatch={act} />
+				<TagsPanel state={game.state} dispatch={act} players={players} />
+				<SetupGroup history={setup}>
+					{game.state.tables.length > 0 && (
+						<ContentPanel state={game.state} dispatch={setup.dispatch} defaultOpen={false} />
+					)}
+					<RulesPanel state={game.state} dispatch={setup.dispatch} />
+					<WidgetsPanel state={game.state} dispatch={setup.dispatch} players={players} />
+				</SetupGroup>
+				<InspectorPanel state={game.state} dispatch={act} players={players} />
+			</div>
+		</PicturesContext>
 	);
 }

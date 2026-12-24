@@ -4,6 +4,7 @@ import type { WidgetContent, WidgetSpec } from '../../protocol/widgetSchemas';
 import { resolveWidget } from '../widget/resolve';
 import { manualPromptBlock } from '../segments/manual';
 import { infoBlockFor, type QueryContext } from './query';
+import { RECAP_PAGE, recapPage, SCREEN_RECAP_PAGE } from './history';
 import { playerMatches } from './reducer';
 import { SCREEN_VIEWER } from './tags';
 import type { GameState } from './state';
@@ -46,6 +47,12 @@ export function gameViewFor(
 		if (block) blocks.push(block);
 	}
 	const { game } = ctx;
+	// The recap takes over: the game is being looked back on, not played.
+	if (game.history.showing) {
+		const page = pages.get('recap') ?? 0;
+		blocks.push({ kind: 'recap', ...recapPage(game.history, page, RECAP_PAGE) });
+		return { screen: 'layout', blocks };
+	}
 	if (game.guide.players.trim()) blocks.push({ kind: 'guide', text: game.guide.players });
 	const prompt = manualPromptBlock(
 		game.manual,
@@ -65,6 +72,16 @@ export function gameViewFor(
  */
 export function screenViewFor(ctx: QueryContext): View {
 	const { game } = ctx;
+	const { showing } = game.history;
+	if (showing) {
+		return {
+			screen: 'shared',
+			content: null,
+			buzzed: null,
+			info: [],
+			recap: recapPage(game.history, showing.page, SCREEN_RECAP_PAGE),
+		};
+	}
 	const { prompts } = game.manual;
 	const aimed = prompts.findLast((p) => p.targets === 'screens');
 	const mirrored = game.screen === null ? prompts.findLast((p) => p.targets === 'all') : undefined;
@@ -74,6 +91,7 @@ export function screenViewFor(ctx: QueryContext): View {
 	const winner = prompt?.buzz.winner ?? null;
 	return {
 		screen: 'shared',
+		recap: null,
 		content:
 			widget === undefined
 				? null

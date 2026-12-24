@@ -15,7 +15,7 @@ import { Collapsible, NewItem, useListKeys } from './Collapsible';
 import { ACTION_ICONS } from './icons';
 import { ExprEditor, FieldEditor, isKeyOf, ScopeContext, setField } from './ExprEditor';
 
-const GROUP_ORDER = ['Data and tags', 'Screens', 'Flow'];
+const GROUP_ORDER = ['Data and tags', 'Screens', 'Recap', 'Flow'];
 
 function actionChoices(): [string, [Action['do'], string][]][] {
 	const groups = new Map<string, [Action['do'], string][]>();
@@ -322,6 +322,20 @@ function WidgetEditor({
 				<>
 					{text('prompt', 'Question', widget.prompt)}
 					{optionalText('unit', 'Unit', widget.unit)}
+				</>
+			)}
+			{widget.kind === 'drawing' && text('prompt', 'What to draw', widget.prompt)}
+			{widget.kind === 'picture' && (
+				<>
+					<FieldEditor
+						field={{ name: 'picture', label: 'Drawing', kind: 'expr', slot: 'picture' }}
+						owner={owner}
+						value={widget.picture}
+						onChange={(v) => {
+							onChange({ ...widget, picture: v as Expr });
+						}}
+					/>
+					{optionalText('caption', 'Caption', widget.caption)}
 				</>
 			)}
 			{widget.kind === 'custom' && (
